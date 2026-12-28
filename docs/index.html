@@ -1803,8 +1803,8 @@ function settings(){
 }
 function online(){
   if(location.protocol==='file:'||location.hostname.endsWith('.github.io')){
-    display('online',tag('Совместная игра')+'<h2>Сетевая игра</h2><p>Чтобы играть по коду, открой сетевую версию вместе с друзьями.</p><nav>'+
-      button('hosted','Открыть сайт игры',true)+button('main','Назад')+'</nav>');
+    display('online',tag('Совместная игра')+'<h2>Сетевая игра</h2><p>Выберите с друзьями один сервер. Код комнаты работает только на том сервере, где её создали.</p><nav>'+
+      button('hosted','Играть на сервере в Москве',true)+button('backup','Запасной сервер')+button('main','Назад')+'</nav>');
     return;
   }
   display('online',tag('До пяти игроков')+'<h2>Сетевая игра</h2>'+
@@ -1914,7 +1914,11 @@ screenEl.onclick=async e=>{
     case 'main':disconnect();home();break;
     case 'solo':howTo();break;
     case 'online':online();break;
-    case 'hosted':location.href='https://on-idet-school-2347.upbeat-sage-8741.chatgpt.site/'+(/^#[A-Z2-9]{6}$/i.test(location.hash)?location.hash:'');break;
+    case 'hosted':case 'backup':{
+      const base=id==='hosted'?'https://on-idet-thisaster.msk1.amvera.tech/':'https://on-idet-school-2347.upbeat-sage-8741.chatgpt.site/';
+      location.href=base+(/^#[A-Z2-9]{6}$/i.test(location.hash)?location.hash:'');
+      break;
+    }
     case 'settings':settings();break;
     case 'full':fullscreen();break;
     case 'back':if(gameState){screenName='play';pause();}else home();break;
