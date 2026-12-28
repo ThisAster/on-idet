@@ -1,0 +1,28 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const text = name => fs.readFileSync(path.join(root, name), 'utf8');
+const media = name => fs.readFileSync(path.join(root, 'assets', name), 'base64');
+const audio = ['amb', 'door', 'breath', 'laugh', 'scare', 'whisper'];
+const clips = Object.fromEntries(audio.map(name => [name, media('sounds/' + name + '.mp3')]));
+const faces = Array.from({length: 7}, (_, i) =>
+  'data:image/jpeg;base64,' + media('faces/' + (i + 1) + '.jpg'));
+const modules = ['core', 'raster', 'materials', 'school', 'figures', 'sound', 'ui', 'transport', 'net', 'main'];
+const source = modules.map(name => text('src/' + name + '.js')).join('\n')
+  .replace('INCLUDE_CLIPS', () => JSON.stringify(clips))
+  .replace('INCLUDE_PHOTOS', () => JSON.stringify(faces));
+const engine = '/*\n' + text('node_modules/three/LICENSE') + '\n*/\n' +
+  text('node_modules/three/build/three.min.js');
+const html = text('src/template.html')
+  .replace('/*ENGINE*/', () => engine)
+  .replace('/*APP*/', () => source);
+for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script[1]);
+if (process.argv.includes('--check')) {
+  if (text('docs/index.html') !== html) throw new Error('Выполни npm run build и добавь обновлённый docs/index.html в коммит.');
+  console.log('Готовый HTML соответствует исходникам.');
+} else {
+  fs.mkdirSync(path.join(root, 'docs'), {recursive: true});
+  fs.writeFileSync(path.join(root, 'docs/index.html'), html);
+  console.log('Игра собрана в docs/index.html');
+}

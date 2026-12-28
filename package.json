@@ -1,0 +1,20 @@
+{
+  "name": "on-idet",
+  "description": "Он идёт • 23:47 — браузерный хоррор о побеге из школы для 1–5 игроков",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node scripts/build.cjs --check && node --test --test-concurrency=1",
+    "start": "node --max-old-space-size=38 --max-semi-space-size=1 server.cjs"
+  },
+  "devDependencies": {
+    "three": "0.160.1"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

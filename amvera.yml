@@ -1,0 +1,9 @@
+meta:
+  environment: node
+  toolchain:
+    name: npm
+    version: 24
+run:
+  scriptName: server.cjs
+  nodeArguments: "--max-old-space-size=38 --max-semi-space-size=1"
+  containerPort: 8080

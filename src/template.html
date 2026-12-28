@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Он идёт • 23:47</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f0ede2;--red:#ff644e;--gold:#ffda87;--dim:#b3bebf;--mono:'DejaVu Sans Mono',monospace}
+body{margin:0;overflow:hidden;background:#080e15;color:var(--paper);font:16px/1.45 'Roboto','Arial',sans-serif;user-select:none}
+[hidden]{display:none!important}
+#view,#veil,#screen,#hud,#map,#panic,#camView{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#view{display:block}
+#veil,#panic,#camView,#hud,#map{pointer-events:none}
+#veil{box-shadow:inset 0 0 16vmin #03070cc7;background:radial-gradient(ellipse at center,transparent 58%,#03060950)}
+#veil:after,#camView:after,#panic:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0001 0 1px,transparent 1px 4px)}
+#screen{background:linear-gradient(90deg,rgba(5,9,13,.97) 0%,rgba(5,9,13,.79) 29%,rgba(5,9,13,.13) 68%),linear-gradient(0deg,#02050ad9,transparent 30%);display:flex;align-items:center;padding:clamp(22px,6vh,80px) 7vw;overflow:auto}
+#screen:not(.title){background:linear-gradient(90deg,#05090dfc,#060b11e8 38%,#06090e86)}
+#panel{width:min(590px,100%);margin:auto 0;animation:open .24s ease-out}
+#screen.capture{justify-content:center;cursor:pointer;background:#03070b77}
+#screen.capture #panel{width:min(440px,100%);background:#080f14ed;border-top:2px solid var(--gold);padding:26px;text-align:center}
+.capture .tag{margin-bottom:16px}
+.capture button{display:block;width:100%;margin-top:10px;text-align:center}
+.capture #status:empty{display:none}
+@keyframes open{from{opacity:0;transform:translateY(6px)}}
+h1,h2,p{margin:0}
+h1{font:1000 clamp(63px,9vw,162px)/.98 'DejaVu Sans',Arial,sans-serif;letter-spacing:-.083em;transform:scaleX(.78);transform-origin:left center;width:128%;margin:12px 0 1.5rem;white-space:nowrap;filter:drop-shadow(3px 1px 0 #570f13);background:repeating-linear-gradient(to bottom,#f9f6ec 0 3px,#c3c0b9 3px 4px,#efede3 4px 7px);color:transparent;background-clip:text}
+h2{font-size:clamp(34px,4.7vw,68px);line-height:1.04;letter-spacing:-.045em;margin:12px 0 22px}
+p{font-size:clamp(16px,1.25vw,20px);color:#c6cfd0;max-width:45ch;margin-bottom:23px}
+.tag,#clock,.label{font:600 14px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.tag{color:#ff8268}
+#clock{display:flex;align-items:center;gap:12px;position:fixed;right:4.2vw;top:6vh;color:#d9e3e3;text-shadow:0 2px 6px #000}
+#clock:before,.rec:before{content:'';display:inline-block;width:10px;height:10px;border-radius:10px;background:var(--red);box-shadow:0 0 11px #f3362e;animation:blink 2s infinite}
+@keyframes blink{50%{opacity:.42}}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{background:#10191ec4;min-height:44px;font-weight:650;border:1px solid #d6e8ed47;text-align:left;padding:11px 20px;transition:background .15s,transform .15s}
+button:hover,button:focus-visible{background:#344146;transform:translateX(3px)}
+button:disabled{opacity:.5;pointer-events:none}
+.primary{color:#111a1d;background:var(--paper);border-color:transparent}
+.primary:hover,.primary:focus-visible{background:#ffcf90}
+nav{display:grid;width:min(355px,100%);gap:10px}
+nav button{font-size:18px;min-height:51px}
+.inline,.formrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.formrow{max-width:480px;align-items:center;justify-content:space-between}
+input[type=text],select{background:#101c23;border:1px solid #aeb8bf61;padding:10px 12px;width:210px}
+input[type=range]{accent-color:#ffc873;width:min(190px,42vw)}
+output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mono)}
+#error{position:fixed;top:38%;left:10%;max-width:80%;background:#162431;padding:32px;z-index:10}
+#status{color:var(--gold);max-width:440px;margin-top:16px}
+.foot{font-size:15px;margin-top:15px;color:var(--dim)}
+.code{font:700 clamp(38px,6vw,80px)/1.3 var(--mono);letter-spacing:.13em}
+.row{padding:10px 0;display:flex;justify-content:space-between;border-bottom:1px solid #dae7ef33;max-width:474px}
+.row span:last-child{font-family:var(--mono);font-size:14px;color:#cfddda}
+#hud{font-size:16px;text-shadow:0 1px 3px #000,0 1px 8px #000}
+#reticle{position:absolute;left:50%;top:50%;margin:-2px;border-radius:4px;width:4px;height:4px;background:#fff;box-shadow:0 0 3px #000}
+#objective{position:absolute;left:3vw;top:4.3vh;padding:8px 13px;border-left:3px solid var(--gold);background:linear-gradient(90deg,#030608b8,transparent)}
+#task{font-weight:bold;font-size:clamp(17px,1.55vw,24px)}
+#location{color:#cddfe9;font-size:14px}
+#fps{position:absolute;right:3vw;top:4.3vh;font:14px var(--mono);text-align:right;color:#dfedea}
+#team{position:absolute;right:3vw;top:9vh;text-align:right}
+#prompt,#notice,#starter{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);background:#04090cdb;padding:10px 20px;text-align:center;max-width:90vw;width:max-content}
+#notice{bottom:auto;top:16%;font-size:18px;max-width:min(530px,85vw);white-space:pre-line}
+#starter{bottom:4%;font-size:15px;color:#e3e5e4}
+#meters{position:absolute;left:3vw;bottom:5vh;font:14px/1.7 var(--mono)}
+meter,progress{display:block;width:148px;height:6px;border:0;accent-color:var(--gold);margin-bottom:7px;background:#50545a}
+progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-value{background:var(--gold)}
+#stamina::-webkit-progress-value{background:#b4e5e2}
+#keyGuide{position:absolute;right:3vw;bottom:5vh;color:#d4dfe3;font:14px/1.6 var(--mono);text-align:right}
+kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;padding:2px 6px;border-radius:3px}
+#map{background:#040a10df;z-index:3}
+#veil.inside{background:radial-gradient(ellipse at center,transparent 25%,#010305a6 79%,#010304ed);box-shadow:inset 0 0 14vmin #0009}
+#veil.inside~#hud #reticle{display:none}
+#camView{background:linear-gradient(#afdfcc26,#78998e29);box-shadow:inset 0 0 50px #001c16}
+.rec{position:absolute;top:14vh;right:3vw;font:bold 17px var(--mono)}
+.rec:before{margin-right:9px}
+#panic{z-index:4;background-color:#100000;background-position:center;background-size:cover;animation:shock .55s both;filter:contrast(1.7) grayscale(.58)}
+@keyframes shock{0%{transform:scale(1.05);opacity:.2}11%{transform:scale(1.12);opacity:1}28%{transform:scale(1.31) rotate(3deg)}60%{transform:scale(1.48) rotate(-3deg)}100%{transform:scale(1.6);opacity:0}}
+@media(max-height:570px),(max-width:710px){#screen{padding:20px 5vw}#clock,#starter,#keyGuide{display:none}nav button{min-height:38px;font-size:16px}nav{gap:6px}h1{margin-bottom:14px}p{margin-bottom:14px}#notice{top:26%;font-size:15px}#meters{font-size:12px}#task{max-width:68vw}.formrow{margin-top:8px}}
+</style></head>
+<body>
+<canvas id="view" aria-label="Заброшенная школа"></canvas>
+<div id="veil"></div>
+<div id="camView" hidden><div class="rec"></div></div>
+<div id="hud" hidden>
+<div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
+<div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
+<div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><span id="cans"></span></div>
+<div id="starter"><kbd>WASD</kbd> ходить　 <kbd>Shift</kbd> бежать　 <kbd>E</kbd> действие　 <kbd>F</kbd> фонарик</div>
+<div id="keyGuide">Tab　План школы<br>Esc　Меню</div>
+</div>
+<canvas id="map" hidden></canvas><div id="panic" hidden></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div></div>
+<div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
+<script>/*ENGINE*/</script>
+<script>
+'use strict';
+(async function game(){
+/*APP*/
+})().catch(err=>{document.getElementById('error').hidden=false;console.error(err)});
+</script>
+</body></html>
