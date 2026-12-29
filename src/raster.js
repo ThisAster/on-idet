@@ -8,16 +8,17 @@ function rasterRenderer(surface){
   const eyeVec=new T.Vector3();
   const glows=[];
   let width,height,ratio=1,image,depth,pixels,tags,bases,focal,halfW,halfH,normalIndex;
-  let activeMap=null,activeTag=0,activeTint=0;
+  let grin=null,smile=0,activeMap=null,activeTag=0,activeTint=0;
   const near=.035;
   function getTexture(map){
-    if(textureCache.has(map))return textureCache.get(map);
+    const cached=textureCache.get(map);
+    if(cached?.version===map.version)return cached;
     const original=map.image;
     const c=document.createElement('canvas');
     c.width=original.width;c.height=original.height;
     const painter=c.getContext('2d');
     painter.drawImage(original,0,0);
-    const tex={data:painter.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height};
+    const tex={version:map.version,data:painter.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height};
     textureCache.set(map,tex);
     return tex;
   }
@@ -63,7 +64,15 @@ function rasterRenderer(surface){
           const col=Math.max(0,Math.min(activeMap.w-1,Math.floor(u*activeMap.w)));
           const row=Math.max(0,Math.min(activeMap.h-1,Math.floor((1-v)*activeMap.h)));
           const k=(row*activeMap.w+col)*4,data=activeMap.data;
-          tint=data[k]<<16|data[k+1]<<8|data[k+2];
+          if(grin&&v<.51){
+            const s=smile*Math.min(1,(.51-v)*10);
+            const to=Math.min(grin.h-1,Math.floor((1-v)*grin.h))*grin.w+Math.min(grin.w-1,Math.floor(u*grin.w));
+            const j=Math.max(0,to)*4;
+            const r=data[k]*(1-s)+grin.data[j]*s;
+            const g=data[k+1]*(1-s)+grin.data[j+1]*s;
+            const b=data[k+2]*(1-s)+grin.data[j+2]*s;
+            tint=(r<<16)|(g<<8)|b;
+          }else tint=data[k]<<16|data[k+1]<<8|data[k+2];
         }
         depth[at]=inv;bases[at]=tint;tags[at]=activeTag+normalIndex*16;
       }
@@ -100,6 +109,8 @@ function rasterRenderer(surface){
     }
     const dec=object.material.uniforms.decal.value;
     activeMap=dec===white?null:getTexture(dec);
+    smile=object.material.uniforms.smile?.value||0;
+    grin=smile?getTexture(object.material.uniforms.grinMap.value):null;
     const kx=halfW/focal,ky=halfH/focal;
     for(let j=0;j<colors.length;j++){
       const i=j*9;
@@ -127,8 +138,7 @@ function rasterRenderer(surface){
   function illuminate(){
     const m=camera.matrixWorld.elements;
     const grain=getTexture(plaster).data;
-    const scale=(1-outage.value*.78)*(.98+.024*Math.sin(clock.value*14));
-    const red=emergency.value*(.83+.17*Math.sin(clock.value*4));
+    const power=1-outage.value,event=lightEvent.value;
     for(let row=0,idx=0;row<height;row++){
       const sy=(halfH-row)/focal;
       for(let col=0;col<width;col++,idx++){
@@ -150,10 +160,17 @@ function rasterRenderer(surface){
         let cone=light.value*Math.max(0,1.15-a*5.4)/(1+d*d*.032);
         const nx=x-7.5*Math.round(x/7.5),nz=z-8*Math.round(z/8);
         const facing=axis<2?dx:axis<4?dy:dz;
-        const pool=1/(1+(nx*nx+nz*nz+(y-3.3)**2)*.21);
-        const sky=1/(1+.38*(z+18)**2);
-        let ambient=(.218+.465*pool)*scale*(axis===3?.85:1);
+        const lab=x>21&&z<-38,cellar=z>18;
+        const pool=lab?1/(1+((x-26.5)**2+(z+46)**2+(y-3.1)**2)*.14):
+          1/(1+(nx*nx+nz*nz+(y-3.3)**2)*.21);
+        const service=x>23&&z<-18&&z>-34;
+        const sky=service?0:x<-23&&z<-18&&z>-34?.74:1/(1+.38*(z+(z<-26?34:18))**2);
+        const fade=event.z?Math.max(0,1-((event.x-x)**2+(event.y-z)**2)/24)*event.z:0;
+        const scale=power*bulbPower(x,z)*(1-fade);
+        const red=emergency.value*Math.max(0,1-((z-17.5)**2+x*x)/295);
+        let ambient=(.052+(.166+.465*pool)*scale)*(axis===3?.85:1)*(cellar||lab?.34:1);
         let warm=red*(.18+pool*.72)+.53/(1+(z-17.45)**2+x*x);
+        if(lab)warm+=.72*pool*scale;
         let cool=sky*.29;
         let spec=0;
         cone*=.36+.64*Math.abs(facing);

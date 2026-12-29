@@ -1,18 +1,20 @@
 'use strict';
 const schoolCore = require('./core.js');
 const rules=schoolCore();
+const {syncVoice}=require('./voice-server.cjs');
 const codeLetters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function token(n){
   return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>codeLetters[x%32]).join('');
 }
 function createRoom(){
-  return {code:token(6),members:[],serial:0,round:0,game:null,tick:Date.now()};
+  return {code:token(6),settings:{d:1,alt:false},version:0,members:[],serial:0,round:0,game:null,tick:Date.now()};
 }
 function cleanRoom(room,now){
   room.members=room.members.filter(m=>now-m.ping<40000);
   const game=room.game;
   if(!game)return;
-  game.players=game.players.filter(p=>room.members.some(m=>m.id===p.id));
+  if(!game.end)game.players=game.players.filter(p=>room.members.some(m=>m.id===p.id));
+  if(game.intro&&game.players.every(q=>q.skip))game.intro=0;
   rules.finish(game);
   let dt=Math.min(.65,Math.max(0,(now-room.tick)*.001));
   room.tick=Math.max(room.tick,now);
@@ -43,23 +45,31 @@ function roomRequest(room,msg,now=Date.now()){
     cleanRoom(room,now);
     return {left:true};
   }
-  if(msg.kind==='ready'&&!room.game)member.ready=!!msg.ready;
+  const selected=msg.settings;
+  if(!room.game&&host&&selected&&Number.isInteger(selected.d)&&rules.levels[selected.d]&&typeof selected.alt==='boolean'&&
+    (selected.locks===undefined||typeof selected.locks==='boolean')&&
+    (selected.d!==room.settings.d||selected.alt!==room.settings.alt||!!selected.locks!==!!room.settings.locks)){
+    room.settings={d:selected.d,alt:selected.alt,...(selected.locks?{locks:true}:{})};room.version++;
+    for(const m of room.members)m.ready=false;
+  }
+  if(msg.kind==='ready'&&!room.game&&(msg.version??0)===room.version)member.ready=!!msg.ready;
   if(msg.kind==='lobby'&&host&&room.game?.end){
     room.game=null;for(const m of room.members)m.ready=false;
   }
   if(msg.kind==='start'&&host&&!room.game&&room.members.slice(1).every(m=>m.ready)){
-    room.round++;room.game=rules.start(room.members);room.tick=now;
+    room.round++;room.game=rules.start(room.members,Math.random,{...room.settings,intro:true});room.tick=now;
     for(const m of room.members)m.credit=.16;
   }
   if(room.game&&!room.game.end&&msg.round===room.round&&Array.isArray(msg.inputs)){
     const p=room.game.players.find(q=>q.id===member.id);
+    rules.talk(room.game,p,msg.voice?.mic===true?msg.voice.level:0);
     for(const command of msg.inputs.slice(0,96)){
       if(!Array.isArray(command))continue;
       const [id,dt,...args]=command;
       if(!Number.isSafeInteger(id)||id<=p.ack)continue;
       p.ack=id;
       if(typeof dt==='string')rules.act(room.game,p,dt);
-      else if(Number.isFinite(dt)&&dt>0&&args.length===6&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
+      else if(Number.isFinite(dt)&&dt>0&&(args.length===6||args.length===7)&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
         const seconds=Math.min(.22,dt,member.credit);
         rules.walk(room.game,p,args,seconds);
         member.credit-=seconds;
@@ -67,7 +77,17 @@ function roomRequest(room,msg,now=Date.now()){
     }
   }
   const members=room.members.map(({id,name,color,ready})=>({id,name,color,ready}));
-  return {code:room.code,members,game:room.game,round:room.round,id:member.id,secret:member.secret};
+  let game=room.game;
+  // Do not distribute puzzle solutions, personal journal digits or a teammate's panel input.
+  if(game?.alt){
+    const player=game.players.find(p=>p.id===member.id);
+    const seen=game.d===0?game.found:player.known;
+    game={...game,code:Array.from(game.code,(v,i)=>seen.includes(i)?v:'_').join(''),
+      sequence:player.cam>=0||game.players.length===1&&player.readSequence?game.sequence:'',
+      events:game.events.filter(e=>e.type!=='digit'||e.id===member.id)};
+  }
+  return {code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,
+    id:member.id,secret:member.secret,voice:syncVoice(room,member,msg.voice,now)};
 }
 
 module.exports = { createRoom, roomRequest };

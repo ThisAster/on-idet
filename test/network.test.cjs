@@ -43,8 +43,11 @@ async function check(){
   assert((await fallback.send('join',{code})).error);
   await Promise.all(list.slice(1).map(c=>c.send('ready',{ready:true})));
   const start=await list[0].send('start');assert.equal(start.game.players.length,5);
+  assert.equal(start.game.intro,30);
+  const votes=await Promise.all(list.map(c=>c.send('sync',{round:1,inputs:[[1,'skip']]})));
+  assert.equal(votes.filter(v=>!v.game.intro).length,1);
   let packets=0,peak=0;const startMs=performance.now();
-  for(let i=1;i<=115;i++){
+  for(let i=2;i<=116;i++){
     const packetsAt=performance.now();
     const data=await Promise.all(list.map((c,id)=>c.send('sync',{round:1,inputs:[[i,.073,1,0,id*1.25,0,1,0]]})));
     assert(data.every(q=>q.game.players.length===5&&q.game.players.find(p=>p.id===q.id).ack===i));

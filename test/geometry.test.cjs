@@ -4,7 +4,7 @@ const parts=read('materials'),main=read('main');
 const shapes=Function('T',read('core')+'\n'+parts.slice(parts.indexOf('const scene'),parts.indexOf('function texture'))+
 '\nfunction texture(){return new T.Texture()}const white=texture(),mat=new T.MeshBasicMaterial();function material(){return mat}\n'+
 parts.slice(parts.indexOf('// Bake each static'))+'\n'+read('school')+'\nbake();const network=null;'+
-main.slice(main.indexOf('let exitProgress'),main.indexOf('  g.items.forEach((item,i)=>'))+'}\nreturn {core,scene,world,doorModels,lockerView,vent,environment};')(T);
+main.slice(main.indexOf('let exitProgress'),main.indexOf('  renderPickups(g,roomTime);'))+'}\nreturn {core,scene,world,doorModels,lockerView,vent,environment};')(T);
 const {core,scene,world,doorModels,lockerView,vent,environment}=shapes;
 const g=core.start([]);
 for(const [i,d] of core.doors.entries()){

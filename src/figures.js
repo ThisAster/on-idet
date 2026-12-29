@@ -1,46 +1,66 @@
-
-// The face is a camera-facing mesh. Each vertex is located in source-photo pixels.
-const photos=INCLUDE_PHOTOS;
-const pictures=await Promise.all(photos.map(uri=>new T.TextureLoader().loadAsync(uri)));
-const portrait=pictures[2];
-const outline=new T.Shape();
-outline.moveTo(160,93);
-outline.bezierCurveTo(197,55,292,24,396,26);
-outline.bezierCurveTo(441,25,467,39,506,41);
-outline.bezierCurveTo(548,41,632,56,667,80);
-outline.bezierCurveTo(637,100,652,111,615,137);
-outline.bezierCurveTo(626,150,606,167,592,169);
-outline.bezierCurveTo(578,202,520,235,465,251);
-outline.bezierCurveTo(435,260,391,260,356,252);
-outline.bezierCurveTo(310,243,235,209,196,166);
-outline.bezierCurveTo(169,162,136,127,178,132);
-outline.lineTo(160,93);
-const portraitFace = new T.ShapeGeometry(outline,14);
-const coords=portraitFace.getAttribute('position');
-const faceUV=portraitFace.getAttribute('uv');
-for(let i=0;i<coords.count;i++){
-  const px=coords.getX(i),py=coords.getY(i);
-  faceUV.setXY(i,px/761,1-py/291);
-  coords.setXY(i,(px-411)/266,(138-py)/139);
-}
-portraitFace.setIndex(Array.from(portraitFace.index.array).reverse());
-portraitFace.computeVertexNormals();
-const faces=pictures.map((texture,i)=>{
-  const mesh=part(scene,0,0,0);
-  mesh.visible=false;
-  if(i===2){
-    piece(mesh,portraitFace,0,0,0,0xffffff,6,[0,0,0],portrait);
-  }else{
-    const [x,y,w,h]=[[.214,.207,.569,.694],[.213,.23,.561,.631],[],[.236,.13,.688,.85],
-      [.03,.027,.948,.917],[.22,.236,.561,.639],[.303,.035,.479,.744]][i];
-    const geo=new T.CircleGeometry(1,48);
-    const uv=geo.attributes.uv;
-    for(let k=0;k<uv.count;k++)uv.setXY(k,x+uv.getX(k)*w,1-y-h+uv.getY(k)*h);
-    geo.scale(i===1?1.83:.825,.958,1);
-    piece(mesh,geo,0,0,0,0xffffff,6,[0,0,0],texture);
+// The same units as the existing enemy in the school. A shallow relief keeps
+// the silhouette of the face at grazing angles and turns with the actor.
+const photos=INCLUDE_PHOTOS,portraits=INCLUDE_PORTRAITS;
+const pictures=await Promise.all(portraits.map(uri=>new T.TextureLoader().loadAsync(uri)));
+const heads=[
+// Rows: vertical UV, left edge and right edge of a ring on the head.
+[.022,.45,.54],[.035,.339,.619],[.06,.271,.703],[.105,.206,.761],
+[.149,.175,.799],[.205,.161,.824],[.259,.16,.834],[.32,.174,.829],
+[.39,.19,.806],[.446,.17,.817],[.52,.184,.805],[.549,.189,.796],
+[.62,.200,.796],[.684,.218,.776],[.746,.251,.742],[.8,.281,.71],
+[.863,.335,.656],[.908,.399,.59],[.937,.465,.54],[.939,.49,.517]
+];
+const screamHead=[
+[.013,.44,.55],[.028,.38,.641],[.065,.317,.703],[.128,.261,.763],
+[.22,.243,.778],[.29,.263,.745],[.34,.242,.753],[.41,.26,.735],
+[.48,.29,.71],[.55,.314,.695],[.68,.335,.664],[.85,.352,.648],
+[.922,.379,.624],[.965,.419,.578],[.986,.464,.543],[.993,.491,.51]];
+function relief(id) {
+  const shape=id===3?screamHead:heads, cols=48, rows=56;
+  const vertices=[], texcoord=[], indices=[];
+  const bump=(u,v,x,y,w,h)=>Math.exp(-((u-x)**2/w**2+(v-y)**2/h**2));
+  for(let j=0;j<=rows;j++){
+    const v=shape[0][0]+j/rows*(shape.at(-1)[0]-shape[0][0]);
+    let r=1;
+    while(r<shape.length-1 && shape[r][0]<v)r++;
+    const a=shape[r-1],b=shape[r],f=(v-a[0])/(b[0]-a[0]);
+    const l=a[1]+(b[1]-a[1])*f, right=a[2]+(b[2]-a[2])*f;
+    for(let i=0;i<=cols;i++){
+      const s=i/cols,u=l+(right-l)*s;
+      const noseAt=id===3?.45:.652, eyesAt=id===3?.347:.493;
+      let dz=.265*Math.pow(Math.sin(Math.PI*s)*Math.sin(Math.PI*j/rows),.6);
+      dz+=.105*bump(u,v,.50,noseAt,.047,.03)+.07*bump(u,v,.50,noseAt-.07,.035,.086);
+      for(const side of [-1,1]){
+        dz-=.04*bump(u,v,.50+side*.135,eyesAt,.09,.04);
+        dz+=.048*bump(u,v,.5+side*.149,eyesAt+.094,.09,.066);
+      }
+      if(id===3)dz-=.078*bump(u,v,.5,.75,.10,.17);
+      vertices.push((u-.50)*2.22,(.49-v)*2.065,dz-.148);
+      texcoord.push(u,1-v);
+      if(i&&j){const k=j*(cols+1)+i;indices.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);}
+    }
   }
-  return mesh;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(texcoord,2));geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
+const faces=pictures.map((texture,i)=>{
+  const monster=part(scene,0,0,0);
+  monster.visible=false;piece(monster,relief(i),0,0,0,0xffffff,6,[0,0,0],texture);
+  if(i<2){
+    for(const offset of [-.135,.136]){
+      const eyes=halo(monster,offset*2.22,-.003,.136,.092,.092,0xe5f2ff,.32);
+      const glint=halo(monster,offset*2.22,-.003,.139,.032,.032,0xf5faff,.86);
+    }
+  }
+  return monster;
 });
+
+// Camera interference and the grin have independent materials for the cutscenes.
+[faces[1],faces[2]]=[faces[2],faces[1]];
+const expression=material(pictures[0]).uniforms;
+expression.grinMap.value=pictures[1];
 const floatingShadow=pool(scene,.84,.008,-4.43,2.77,2.65,.91);
 
 const lamp=part(camera,.276,-.225,-.305,.27);
@@ -170,8 +190,8 @@ return {person,legs,arms,ground,lampLight};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();
-const phantom=faces[5].clone();
-const flashFace=faces[2].clone();
+const phantom=faces[1].clone();
+const flashFace=faces[1].clone();
 scene.add(phantom,flashFace);
 // Flashlight model in first-person space.
 function barrel(zStart,zEnd,ra,rb,color,kind=11){

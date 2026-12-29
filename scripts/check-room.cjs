@@ -25,19 +25,37 @@ async function test(){
  }
  assert((await send(5,'join')).error);
  assert.equal((await send(0,'start')).game,null);
- const ready=await Promise.all(players.slice(1).map((_,i)=>send(i+1,'ready',{ready:true})));
+ // Guests cannot set the round options. A host edit invalidates older ready messages.
+ const opts={d:0,alt:false};
+ const guest=await send(1,'ready',{ready:true,settings:opts});
+ assert.equal(guest.settings.d,1);
+ const selected=await send(0,'sync',{settings:opts});
+ assert.deepEqual(selected.settings,opts);
+ assert(!selected.members.some(m=>m.ready));
+ const stale=await send(1,'ready',{ready:true,version:guest.version});
+ assert(!stale.members[1].ready);
+ const ready=await Promise.all(players.slice(1).map((_,i)=>send(i+1,'ready',{ready:true,version:selected.version})));
  assert(ready.every(v=>v.members));
  const start=await send(0,'start');
  assert.equal(start.game.players.length,5);
+ assert.equal(start.game.d,opts.d);
  console.log('5 players ready and started');
- const packets=await Promise.all(players.map((_,i)=>send(i,'sync',{round:1,inputs:[[1,.14,1,0,0,0,0,0],[2,'throw']]})));
+ assert.equal(start.game.intro,30);
+ for(let i=0;i<5;i++){
+   const vote=await send(i,'sync',{round:1,inputs:[[1,'skip']]});
+   assert.equal(vote.game.intro>0,i<4);
+   assert.equal(vote.game.elapsed,0);
+   assert.equal(vote.game.players.filter(p=>p.skip).length,i+1);
+ }
+ const packets=await Promise.all(players.map((_,i)=>send(i,'sync',{round:1,inputs:[[2,.14,1,0,0,0,0,0],[3,'throw']]})));
  assert(packets.every(x=>x.game));
- const view=await send(0,'sync',{round:1,inputs:[[2,'throw']]});
+ const view=await send(0,'sync',{round:1,inputs:[[3,'throw']]});
  assert(view.game.players.every(p=>p.bait===2 && p.z<15));
  assert(packets.every(x=>JSON.stringify(x.game.items)===JSON.stringify(view.game.items)));
  await send(0,'leave');
  const rem=await send(1,'sync');
  assert.equal(rem.game.players.length,4);assert.equal(rem.members[0].id,players[1].id);
+ assert.deepEqual(rem.settings,opts);
  console.log('shared items, movement, command deduplication and leadership ok');
  for(let i=1;i<5;i++)await send(i,'leave');
 }

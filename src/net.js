@@ -1,4 +1,5 @@
 function disconnect(){
+  voice.close();
   const net=network;network=null;
   clearTimeout(packetTimer);
   activeController?.abort();
@@ -46,6 +47,8 @@ function applyReply(net,response){
   const roundChanged=net.round!==response.round;
   Object.assign(net,{last:performance.now(),members:response.members,code:response.code,secret:response.secret,round:response.round});
   myId=response.id;
+  net.version=response.version||0;
+  net.settings=response.settings||{d:1,alt:false};
   if(!response.game){
     gameState=null;net.sent=0;lobby();return;
   }
@@ -65,6 +68,9 @@ async function poll(net){
   const kind=net.control||'sync';
   net.control='';
   const msg={kind,secret:net.secret,code:net.code,round:net.round,inputs:queue.slice(0,96)};
+  msg.version=net.version;
+  const settings=net.pendingSettings;
+  if(settings){msg.settings=settings;net.pendingSettings=null;}
   if(kind==='ready')msg.ready=!net.members.find(m=>m.id===myId).ready;
   if(!net.secret)Object.assign(msg,{name:options.name,color:options.color});
   net.sent=inputNumber;
@@ -72,6 +78,7 @@ async function poll(net){
   const timeout=setTimeout(()=>controller.abort(),6500);
   try{
     const response=await roomExchange(net,msg,controller.signal);
+    if(response.busy&&settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(response.busy&&!net.control)net.control=kind;
     applyReply(net,response);
   }catch{
@@ -79,6 +86,7 @@ async function poll(net){
     if(!net.secret||performance.now()-net.last>16500){
       disconnect();gameState=null;online();status('Нет связи с игровым сервером. Открой сайт и проверь соединение.');return;
     }
+    if(settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(!net.control&&kind!=='ready')net.control=kind;
     if(gameState)showNotice('Восстанавливаем связь с комнатой…',2);
   }finally{clearTimeout(timeout);}

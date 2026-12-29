@@ -26,13 +26,14 @@ const motion=(movementX,movementY=0)=>canvas.emit('mousemove',{movementX,movemen
 const mode=name=>assert.equal(run('screenName'),name);
 const angles=()=>JSON.stringify(run('[yaw,pitch]'));
 (async()=>{
-  await click('begin');assert.equal(requested,1);mode('capture');
+  await click('begin');mode('intro');key('Space');assert.ok(run("keys.has('Space')"));
+  run("core.act(gameState,myself(),'skip');resume()");window.emit('keyup',{code:'Space'});assert.equal(requested,1);mode('capture');
   const start=angles();motion(-999,70);assert.equal(angles(),start);
   lock();mode('play');assert.equal(elements.get('screen').hidden,true);
   for(let i=0;i<800;i++)motion(-11);
   const a=run('yaw');assert.ok(a>6*Math.PI);assert.ok(Math.abs(a-8800*.00267)<1e-8);
   console.log('Continuous left movement at fixed screen X:',(a/Math.PI/2).toFixed(2),'turns');
-  key('Tab');motion(205,55);assert.equal(run('yaw'),a);window.emit('keyup',{code:'Tab'});
+  key('Tab');motion(205,55);assert.notEqual(run('yaw'),a);window.emit('keyup',{code:'Tab'});
   motion(25,-10);assert.ok(run('yaw')<a);
   const before=angles();key('KeyW');release();key('Escape');mode('pause');assert.equal(run('keys.size'),0);
   motion(767,122);assert.equal(angles(),before);

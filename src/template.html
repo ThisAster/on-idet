@@ -9,9 +9,9 @@
 :root{color-scheme:dark;--paper:#f0ede2;--red:#ff644e;--gold:#ffda87;--dim:#b3bebf;--mono:'DejaVu Sans Mono',monospace}
 body{margin:0;overflow:hidden;background:#080e15;color:var(--paper);font:16px/1.45 'Roboto','Arial',sans-serif;user-select:none}
 [hidden]{display:none!important}
-#view,#veil,#screen,#hud,#map,#panic,#camView{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#view,#veil,#screen,#hud,#panic,#camView{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #view{display:block}
-#veil,#panic,#camView,#hud,#map{pointer-events:none}
+#veil,#panic,#camView,#hud{pointer-events:none}
 #veil{box-shadow:inset 0 0 16vmin #03070cc7;background:radial-gradient(ellipse at center,transparent 58%,#03060950)}
 #veil:after,#camView:after,#panic:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0001 0 1px,transparent 1px 4px)}
 #screen{background:linear-gradient(90deg,rgba(5,9,13,.97) 0%,rgba(5,9,13,.79) 29%,rgba(5,9,13,.13) 68%),linear-gradient(0deg,#02050ad9,transparent 30%);display:flex;align-items:center;padding:clamp(22px,6vh,80px) 7vw;overflow:auto}
@@ -68,12 +68,37 @@ progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-val
 #stamina::-webkit-progress-value{background:#b4e5e2}
 #keyGuide{position:absolute;right:3vw;bottom:5vh;color:#d4dfe3;font:14px/1.6 var(--mono);text-align:right}
 kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;padding:2px 6px;border-radius:3px}
-#map{background:#040a10df;z-index:3}
+#skip{position:fixed;right:4vw;bottom:1.55vh;z-index:5;font:500 clamp(12px,1.9vh,18px) var(--mono);pointer-events:none;color:#f8eaca;text-shadow:0 1px 5px #000}
+#skip progress{width:100%;margin:4px 0 0;height:3px}
+#journal,#pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(580px,86vw);background:#0b141af7;border-top:2px solid var(--gold);padding:19px 24px;line-height:1.48;max-height:86vh;overflow:auto;z-index:2;white-space:pre-line}
+#journal{font-size:clamp(13px,1.9vh,16px)}
+#journal b,#pin b{color:var(--gold)}
+#pin{text-align:center;width:min(410px,90vw);border-top-color:#a2e8d8}
+#pin strong{display:block;color:#9cf2d8;font:600 36px/1.6 var(--mono);letter-spacing:.23em}
+#difficultyHelp,#routeHelp{margin:5px 0 10px;line-height:1.35}
+.formrow input[type=checkbox]{accent-color:var(--gold);width:20px;height:20px}
+#team{max-width:min(445px,42vw);font-size:clamp(12px,1.16vw,16px);font-variant-numeric:tabular-nums}
+.ally{display:flex;align-items:center;justify-content:flex-end;gap:7px;line-height:1.6}
+.ally b,.ally .area{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ally b{flex-shrink:.72}
+.ally i{font-style:normal;color:#ff8370;font-size:1.18em}
+.ally strong{white-space:nowrap}
+.wound{margin:3px 0;padding:4px 9px;border-left:3px solid #fe604d;background:linear-gradient(90deg,#380e14ed,#0d090dc9);color:#ffe8de}
+.wound small{display:flex;align-items:center;gap:10px;color:#ffb5ab;font-size:.92em;white-space:nowrap}
+.wound progress{height:3px;flex:auto;width:100%;min-width:0;margin:3px 0}
+.wound progress::-webkit-progress-value{background:#ff7164}
+.wound progress::-moz-progress-bar{background:#ff7164}
+.wound.compact{font-size:.92em;padding:3px 8px 1px}
+#task{max-width:48vw;white-space:pre-line}
+#camView .rec{left:3vw;top:21vh;right:auto;white-space:pre-line}
+
 #veil.inside{background:radial-gradient(ellipse at center,transparent 25%,#010305a6 79%,#010304ed);box-shadow:inset 0 0 14vmin #0009}
 #veil.inside~#hud #reticle{display:none}
 #camView{background:linear-gradient(#afdfcc26,#78998e29);box-shadow:inset 0 0 50px #001c16}
 .rec{position:absolute;top:14vh;right:3vw;font:bold 17px var(--mono)}
 .rec:before{margin-right:9px}
+#camView.fault{background:repeating-linear-gradient(175deg,#dda1a152 0px,#40040461 2px,#1119 6px);backdrop-filter:grayscale(1) contrast(2.2)}
+#camView.fault .rec{color:#ff8268}
 #panic{z-index:4;background-color:#100000;background-position:center;background-size:cover;animation:shock .55s both;filter:contrast(1.7) grayscale(.58)}
 @keyframes shock{0%{transform:scale(1.05);opacity:.2}11%{transform:scale(1.12);opacity:1}28%{transform:scale(1.31) rotate(3deg)}60%{transform:scale(1.48) rotate(-3deg)}100%{transform:scale(1.6);opacity:0}}
 @media(max-height:570px),(max-width:710px){#screen{padding:20px 5vw}#clock,#starter,#keyGuide{display:none}nav button{min-height:38px;font-size:16px}nav{gap:6px}h1{margin-bottom:14px}p{margin-bottom:14px}#notice{top:26%;font-size:15px}#meters{font-size:12px}#task{max-width:68vw}.formrow{margin-top:8px}}
@@ -83,13 +108,13 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="veil"></div>
 <div id="camView" hidden><div class="rec"></div></div>
 <div id="hud" hidden>
-<div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
+<div id="journal" hidden></div><div id="pin" hidden></div><div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
 <div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
 <div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><span id="cans"></span></div>
 <div id="starter"><kbd>WASD</kbd> ходить　 <kbd>Shift</kbd> бежать　 <kbd>E</kbd> действие　 <kbd>F</kbd> фонарик</div>
-<div id="keyGuide">Tab　План школы<br>Esc　Меню</div>
+<div id="keyGuide">J　Журнал<br>Esc　Меню</div>
 </div>
-<canvas id="map" hidden></canvas><div id="panic" hidden></div>
+<div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
 <div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*ENGINE*/</script>

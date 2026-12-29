@@ -8,6 +8,8 @@ function set(p,d,u,v){Object.assign(p,point(d,u,v));p.yaw=yaw(p,d);}
 let total=0;
 for(const [i,d] of core.doors.entries())for(const dir of [-1,1]){
   const g=core.start(members),[p,q]=g.players;
+  // Keep the new opening hunt away from this two-sided collision fixture.
+  Object.assign(g.enemy,{x:0,z:-36,rest:10});
   g.open[i]=false;g.items=[];
   set(p,d,0,-dir*1.52);set(q,d,0,dir*1.68);
   assert.equal(core.prompt(g,p)?.index,i,d.label+' approach '+dir);
@@ -56,12 +58,13 @@ const host=roomRequest(room,{kind:'create',name:'P'},time);
 const guest=roomRequest(room,{kind:'join',name:'Q'},time);
 roomRequest(room,{kind:'ready',ready:true,secret:guest.secret},time+10);
 roomRequest(room,{kind:'start',secret:host.secret},time+20);
-const i=12,d=core.doors[i];
+for(const m of [host,guest])roomRequest(room,{kind:'sync',secret:m.secret,round:1,inputs:[[1,'skip']]},time+35);
+const i=core.doors.findIndex(d=>d.label==='Щитовая'),d=core.doors[i];
 set(room.game.players[0],d,0,-1.7);
-roomRequest(room,{kind:'sync',secret:host.secret,round:1,inputs:[[1,'use']]},time+70);
+roomRequest(room,{kind:'sync',secret:host.secret,round:1,inputs:[[2,'use']]},time+70);
 const restored=JSON.parse(JSON.stringify(room));
 for(const ms of [80,170,290,630]){
- const a=roomRequest(restored,{kind:'sync',secret:host.secret,round:1,inputs:[[1,'use']]},time+ms);
+ const a=roomRequest(restored,{kind:'sync',secret:host.secret,round:1,inputs:[[2,'use']]},time+ms);
  const b=roomRequest(restored,{kind:'sync',secret:guest.secret,round:1},time+ms);
  assert(a.game.open[i]);assert.deepEqual(a.game.swings,b.game.swings);
  near(core.doorAngle(a.game,i),core.doorAngle(b.game,i));assert.equal(a.game.events.filter(e=>e.type==='door').length,1);

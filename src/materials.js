@@ -8,6 +8,15 @@ const camera = new T.PerspectiveCamera(67, 1, .019, 75);
 scene.add(camera);
 const clock = {value:0}, light = {value:1};
 const outage = {value:0}, emergency = {value:0};
+const lightEvent={value:new T.Vector3()},wingPower={value:new T.Vector4(1,1,1,1)};
+// Mirrors the room boundaries in the fragment shader for sprites and
+// the software renderer. The two connecting passages have no fixtures.
+function bulbPower(x,z){
+  if((z<-18&&z>-34)||(z<-38&&x<-20)||(x>17&&x<28&&z>-5&&z<6)||
+     (x<-14.5&&x>-28&&z>-14&&z<-5))return 0;
+  const power=wingPower.value;
+  return z<-33?power.z:z>6?power.w:x<0?power.x:power.y;
+}
 const PI = Math.PI;
 const world = new T.Group();
 scene.add(world);
@@ -82,8 +91,12 @@ uniform float time;
 uniform float torch;
 uniform float outage;
 uniform float emergency;
+uniform vec3 lightEvent;
+uniform vec4 wingPower;
 uniform sampler2D patina;
 uniform sampler2D decal;
+uniform sampler2D grinMap;
+uniform float smile;
 varying vec3 pos;
 varying vec3 norm;
 varying vec2 tex;
@@ -110,19 +123,42 @@ void main(){
   vec3 small=texture2D(patina,uv*1.41).rgb;
   vec3 base=tint;
   float ao=1.;
-  float flicker=1.-.036*sin(time*14.)-.36*pow(max(0.,sin(time*2.7+.7)),120.)*abs(sin(time*30.));
+  float flicker=1.-lightEvent.z*(1.-smoothstep(.85,5.5,distance(pos.xz,lightEvent.xy)));
+  bool passage=depth>18. && depth<34.;
+  bool service=passage && x>23.;
+  bool cellar=depth < -18.;
+  bool lab=x>21. && depth>38.;
+  bool unlit=passage || (depth>38. && x < -20.) ||
+    (x>17. && x<28. && depth> -6. && depth<5.) ||
+    (x < -14.5 && x > -28. && depth>5. && depth<14.);
+  float zone=depth>33.?wingPower.z:depth< -6.?wingPower.w:x<0.?wingPower.x:wingPower.y;
+  float mains=unlit ? 0. : zone*flicker*(1.-outage);
+  float safety=emergency*(1.-smoothstep(4.,19.,length(vec2(x,depth+17.6))));
+  float windowDepth=depth<26.?18.:34.;
+  float moon=service?0.:1.-smoothstep(1.,4.7,abs(depth-windowDepth));
+  if(passage && x < -23.)moon=.95;
   float windowPos=mod(x,4.)-2.;
   float aperture=1.-smoothstep(1.05,1.98,abs(windowPos));
   float a=length(aim-vec2(.045,-.072));
   float cone=(1.-smoothstep(.20,.46,a))*.68+.32*exp(-a*a*5.);
   cone+=.035*exp(-abs(a-.315)*76.);
   float torchPower=torch*cone*max(0.,dot(n,normalize(v))) / (1.+dist*dist*.035);
-  vec3 shade=vec3(.158,.191,.242)+n.y*.044;
-  vec3 overhead=vec3(mod(x+3.75,7.5)-3.75,3.4-y,mod(depth+4.,8.)-4.);
-  shade+=vec3(.63,.74,.85)*glow(overhead,n,5.)*flicker;
-  shade*=1.-outage*.75;
-  shade+=vec3(.48,.62,.93)*glow(vec3(windowPos,2.-y,depth-18.),n,3.6)*aperture;
-  shade+=vec3(.98,.11,.047)*glow(overhead,n,7.)*emergency*(.82+.17*sin(time*4.));
+  vec3 shade=(vec3(.158,.191,.242)+n.y*.044)*(.24+.76*mains);
+  vec3 overhead=vec3(3.75-mod(x+3.75,7.5),3.4-y,mod(depth+4.,8.)-4.);
+  if(lab){
+    shade*=.47;
+    overhead=vec3(26.5-x,3.1-y,depth-46.);
+    shade+=vec3(1.,.092,.029)*glow(overhead,n,8.)*mains;
+  }else if(cellar){
+    float dx=x < -14.?-29.-x:x>13.?26.-x:1.-x;
+    overhead=vec3(dx,-.02-y,depth+30.);
+    shade*=.34;
+    shade+=vec3(.51,.28,.105)*glow(overhead,n,3.5)*mains;
+  }else{
+    shade+=vec3(.63,.74,.85)*glow(overhead,n,5.)*mains;
+    shade+=vec3(.48,.62,.93)*glow(vec3(windowPos,2.-y,depth-windowDepth),n,3.6)*aperture*moon;
+  }
+  shade+=vec3(.98,.11,.047)*glow(overhead,n,7.)*safety;
   shade+=vec3(.81,.125,.09)*glow(vec3(-x,2.55-y,depth+17.6),n,3.3);
   vec3 spec=vec3(0.);
   if(kind<.5){
@@ -137,10 +173,10 @@ void main(){
     base*=.39+stain.r*.65+small.r*.34+stain.b*.11;
     base*=.91+.14*texture2D(patina,vec2(uv.x*2.1,y*.11)).g;
     ao*=.52+.48*smoothstep(0.,.5,min(y,3.47-y));
-    if(depth>13.7 && y<2.8){
+    if(moon>0. && y<2.8){
       float z=mod(x+.82-(y-1.)*.3,4.)-2.;
       float grid=(1.-smoothstep(1.24,1.58,abs(z)))*smoothstep(.01,.21,abs(z));
-      shade+=vec3(.055,.105,.17)*grid*(1.-smoothstep(1.5,2.65,y));
+      shade+=vec3(.055,.105,.17)*grid*(1.-smoothstep(1.5,2.65,y))*moon;
     }
   } else if(kind<2.5){
     vec2 g=pos.xz/.46;
@@ -156,20 +192,21 @@ void main(){
     vec3 reflected=pos+r*(3.4/max(.03,r.y));
     vec2 h=reflected.xz;
     float strip=exp(-abs(mod(h.x+3.75,7.5)-3.75)*2.1);
-    float bulb=exp(-abs(mod(h.y+4.,8.)-4.)*1.3)*flicker;
-    spec+=(vec3(.51,.58,.68)*(1.-outage)+vec3(.65,.06,.02)*emergency)*strip*bulb*wet;
+    float bulb=exp(-abs(mod(h.y+4.,8.)-4.)*1.3);
+    vec3 gleam=lab?vec3(.8,.082,.026):vec3(.51,.58,.68);
+    spec+=(gleam*mains+vec3(.65,.06,.02)*safety)*strip*bulb*wet;
     float side=mod(x+.6-depth*.74,4.)-2.;
     float lightBand=(1.-smoothstep(1.18,1.52,abs(side)))*smoothstep(.0,.11,abs(side));
-    shade+=vec3(.12,.19,.3)*lightBand*smoothstep(14.,17.8,depth);
-    spec+=vec3(.13,.25,.42)*lightBand*smoothstep(14.,17.8,depth)*wet;
+    shade+=vec3(.12,.19,.3)*lightBand*moon;
+    spec+=vec3(.13,.25,.42)*lightBand*moon*wet;
     spec+=vec3(.42,.062,.025)*exp(-abs(h.x)*1.4)*smoothstep(10.,17.,-depth)*wet;
     spec+=vec3(.25,.16,.07)*wet*torch*cone/(1.+dist*.05);
-    ao*=.43+.57*smoothstep(0.,.58,18.-abs(depth));
+    ao*=.43+.57*smoothstep(0.,.58,min(depth+18.,50.-depth));
   } else if(kind<3.5){
     base*=.63+.52*stain.r+.19*stain.b;
     vec2 r=abs(fract(pos.xz/vec2(1.1,1.65))-.5);
     base*=1.-.39*smoothstep(.488,.502,max(r.x,r.y));
-    ao*=.5+.5*smoothstep(.0,.54,18.-abs(depth));
+    ao*=.5+.5*smoothstep(.0,.54,min(depth+18.,50.-depth));
   } else if(kind<4.5){
     vec3 grain=texture2D(patina,vec2(uv.x*2.8,y*.21)).rgb;
     base*=.48+.38*stain.r+.6*grain.r+.12*small.g;
@@ -177,6 +214,19 @@ void main(){
     base=texture2D(decal,tex).rgb*tint*(.81+.28*stain.r);
   } else if(kind<6.5){
     base=texture2D(decal,tex).rgb;
+    if(smile>0.){
+      // Register the lips in local portrait UVs. Keep both eyes stationary.
+      float s=smoothstep(0.,1.,smile);
+      vec2 uv=tex-vec2(.5,.263);
+      float mouth=1.-smoothstep(.085,.225,length(uv*vec2(.72,1.3)));
+      float pull=.062*pow(min(1.,abs(uv.x)*5.),2.);
+      vec2 a=uv-vec2(0.,s*pull);
+      a/=vec2(1.+s*.48,1.+s*1.35);
+      vec2 b=vec2(a.x*1.48,a.y*2.35+pull);
+      vec3 lips=texture2D(decal,tex+(a-uv)*mouth).rgb;
+      vec3 teeth=texture2D(grinMap,tex+(b-uv)*mouth).rgb;
+      base=mix(lips,teeth,smoothstep(.15,.88,s)*smoothstep(.4,.55,1.-tex.y));
+    }
     shade=vec3(.52,.572,.635)+.14*shade;
     ao=.64+.36*smoothstep(.0,.3,min(1.-tex.y,tex.y));
     torchPower*=.46;
@@ -185,7 +235,7 @@ void main(){
     shade=vec3(1.);
     torchPower=0.;
   } else if(kind<8.5){
-    shade=vec3(1.28)*flicker*(1.-outage)+vec3(.97,.045,.02)*emergency;
+    shade=vec3(1.28)*mains+vec3(.97,.045,.02)*safety;
     torchPower=0.;
   } else if(kind<9.5){
     base*=.74+.44*small.b;
@@ -193,6 +243,10 @@ void main(){
   } else if(kind<10.5){
     shade=vec3(1.);
     torchPower=0.;
+  } else if(kind>11.5){
+    float sheen=pow(max(0.,dot(mat3(viewMatrix)*n,normalize(vec3(.32,.93,.1)))),15.);
+    spec+=vec3(.85,.83,.72)*sheen*(.15+.9*torchPower);
+    shade+=vec3(.06,.07,.08);
   } else {
     shade=vec3(.54,.57,.65)+n.y*.25;
     spec+=vec3(.15,.18,.2)*pow(max(0.,dot(mat3(viewMatrix)*n,normalize(vec3(.32,.93,.1)))),20.);
@@ -209,7 +263,7 @@ const programs = new Map();
 function material(map=white) {
   if(!programs.has(map)) programs.set(map,new T.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment,
-    uniforms:{time:clock,torch:light,outage,emergency,patina:{value:plaster},decal:{value:map}},
+    uniforms:{time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
     extensions:{derivatives:true}
   }));
   return programs.get(map);

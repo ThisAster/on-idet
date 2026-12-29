@@ -1,6 +1,28 @@
 // One flight at a time, retaining the game's existing input acknowledgements.
 async function roomExchange(net,msg,signal){
-  const body=JSON.stringify(msg);
+  // Voice uses the existing authenticated request, including the HTTP fallback.
+  // It is optional and a WebRTC failure must never stop the room's input loop.
+  const audio=typeof voice==='undefined'?null:voice;
+  if(audio){
+    try{msg.voice=audio.packet();}catch{}
+  }
+  let body=JSON.stringify(msg);
+  if(msg.voice?.signal&&body.length>22500){
+    delete msg.voice.signal;
+    body=JSON.stringify(msg);
+  }
+  try{
+    const reply=await sendRoomPacket(net,body,signal);
+    if(audio&&network===net&&reply.voice&&!reply.error&&!reply.busy){
+      try{audio.response(net,reply);}catch{}
+    }
+    return reply;
+  }catch(err){
+    if(audio&&network===net)audio.offline();
+    throw err;
+  }
+}
+async function sendRoomPacket(net,body,signal){
   if(!net.ws&&typeof WebSocket!=='undefined'&&performance.now()>=(net.retryWS||0)){
     const endpoint=new URL('/room',location.href);
     endpoint.protocol=location.protocol==='https:'?'wss:':'ws:';

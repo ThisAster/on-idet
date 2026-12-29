@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const screenEl=$('screen'),panelEl=$('panel');
-const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0};
+const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,alt:false,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
 const keys=new Set();
@@ -10,7 +10,12 @@ let lockerIndex=-1,peekYaw=0,peekPitch=0;
 let noteTimer=0,scareTimer=0,firstFrame=0,failures=0;
 let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
-let lockTimer=null;
+let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
+function resetOverlays(){
+  $('skip').hidden=$('journal').hidden=$('pin').hidden=true;
+  pin=null;skipHold=0;
+  if(typeof clearCinema==='function')clearCinema();
+}
 const mouseLocked=()=>document.pointerLockElement===canvas;
 const myself=()=>gameState?.players.find(p=>p.id===myId);
 const playing=()=>gameState&&screenName==='play'&&!gameState.end;
@@ -57,7 +62,7 @@ function display(mode,html){
   screenEl.className=mode==='main'?'title':mode==='capture'?'capture':'';
   panelEl.innerHTML=html+'<div id="status" role="status"></div>';
   $('clock').hidden=mode!=='main';
-  $('hud').hidden=true;$('map').hidden=true;
+  $('hud').hidden=$('camView').hidden=true;resetOverlays();
   keys.clear();
   if(mouseLocked())document.exitPointerLock();
 }
@@ -67,15 +72,40 @@ function home(){
   lockerLens(-1);
   $('panic').hidden=true;$('camView').hidden=true;
   display('main',tag('Школа закрыта с 1998 года')+'<h1>ОН ИДЁТ</h1>'+
-    '<p>В 23:47 снова прозвенел звонок.<br>Двери захлопнулись. В коридоре кто-то есть.</p><nav>'+
+    '<p>С телефона отца пришло сообщение.<br>Он просит подвезти его и какого-то мальчика.</p><nav>'+
     button('solo','Одиночная игра',true)+button('online','Сетевая игра')+button('settings','Настройки')+
     fullscreenButton()+'</nav>');
 }
+function rulesForm(settings,canEdit=true){
+  const disabled=canEdit?'':' disabled';
+  return '<label class="formrow">Сложность<select id="difficulty"'+disabled+'>'+
+    core.levels.map((o,i)=>'<option value="'+i+'"'+(settings.d===i?' selected':'')+'>'+o.title+'</option>').join('')+
+    '</select></label><div class="foot" id="difficultyHelp"></div>'+
+    '<label class="formrow">Маршрут<select id="route"'+disabled+'><option value="0">Предохранители</option>'+
+    '<option value="1"'+(settings.alt?' selected':'')+'>Код и рубильники</option></select></label><div class="foot" id="routeHelp"></div>'+
+    '<label class="formrow">Замки и болторез<input type="checkbox" id="locks"'+disabled+(settings.locks?' checked':'')+'></label>';
+}
+function setRules(){
+  const update=changed=>{
+    const d=+$('difficulty').value,alt=$('route').value==='1',locks=$('locks').checked;
+    const level=core.levels[d];
+    $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
+      ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'');
+    $('routeHelp').textContent=alt?'Найди ключ от охраны, 3 предохранителя и 4 цифры. На мониторе есть порядок тумблеров.':
+      'Обыщи ящики, собери 5 предохранителей и включи рубильник в щитовой. Выход в вестибюле.';
+    if(!changed)return;
+    if(network)network.pendingSettings={d,alt,locks};
+    else {Object.assign(options,{d,alt,locks});save();}
+  };
+  $('locks').onchange=$('route').onchange=$('difficulty').onchange=()=>update(true);
+  update(false);
+}
 function howTo(){
-  display('story',tag('23:47　 /　 Из журнала охраны')+
-    '<h2>Последний звонок</h2><p>«В ночь, когда пропал ученик из 101-го, свет погас во всей школе. С тех пор он появляется на камерах. Вчера я заметил, что с каждым звонком он подходит ближе».</p>'+
-    '<p>Собери пять жёлтых предохранителей, включи питание в щитовой и вернись к выходу в вестибюле. Он слышит бег. Брось банку, чтобы отвлечь его.</p>'+
+  display('story',tag('23:47　 /　 Ночная смена')+
+    '<h2>За мной приехали</h2>'+rulesForm(options)+
+    '<p class="foot">Слушай шаги. Если Равиль видел, как ты спрятался в шкафу, он откроет дверцу. Брось банку на Q, чтобы отвлечь его.</p>'+
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
+  setRules();
 }
 function pause(){
   if(!playing()&&screenName!=='capture')return;
@@ -89,9 +119,12 @@ function settings(){
     html+='<label class="formrow">'+label+'<span><input type="range" min="'+min+'" max="'+max+'" id="'+key+'" value="'+options[key]+'"><output>'+options[key]+'</output></span></label>';
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
-    '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить банку · Tab — карта · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
+    '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
+    '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить банку · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
     '<div class="inline">'+button('back','Готово',true)+fullscreenButton()+'</div>');
   $('quality').value=options.quality;
+  $('flicker').onchange=e=>{options.flicker=e.target.checked;save();};
+  voice.panel();
   for(const key of ['sensitivity','volume','fov','quality']){
     $(key).oninput=e=>{
       if(key==='quality'){options.quality=e.target.value;low=false;failures=0;}
@@ -110,7 +143,7 @@ function online(){
     '<label class="formrow">Никнейм<input id="name" type="text" maxlength="16" placeholder="Игрок"></label>'+
     '<label class="formrow">Рюкзак<select id="color">'+['Жёлтый','Красный','Зелёный','Синий','Фиолетовый'].map((v,i)=>'<option value="'+i+'">'+core.symbols[i]+'　'+v+'</option>').join('')+'</select></label>'+
     '<div class="inline">'+button('create','Создать комнату',true)+'</div><div class="inline"><input id="code" type="text" maxlength="6" placeholder="Код комнаты">'+button('join','Войти')+'</div>'+
-    '<p class="foot">Пять предохранителей на всю команду. Если кого-то поймают, подойди и нажми E, пока не истекли 32 секунды.</p>'+button('main','Назад'));
+    '<p class="foot">Ведущий выбирает маршрут и сложность. Пока идёт отсчёт, подойди к раненому и нажми E.</p>'+button('main','Назад'));
   $('name').value=options.name;$('color').value=options.color;
   $('code').value=location.hash.slice(1,7).toUpperCase();
 }
@@ -119,31 +152,36 @@ function lobby(){
   const net=network,mine=net.members.find(m=>m.id===myId);
   const host=net.members[0].id===myId;
   const ready=net.members.slice(1).every(p=>p.ready);
-  const signature=JSON.stringify(net.members);
+  const signature=JSON.stringify([net.members,net.settings,net.version]);
   if(lastLobby===signature&&screenName==='lobby')return;
   lastLobby=signature;
   display('lobby',tag('Код комнаты　 /　 '+net.members.length+' из 5')+
     '<div class="code">'+net.code+'</div>'+net.members.map((p,i)=>
-      '<div class="row"><b style="color:'+core.palette[p.color]+'">'+core.symbols[p.color]+'　'+safeText(p.name)+(p.id===myId?' (ты)':'')+'</b><span>'+(!i?'Ведущий':p.ready?'Готов':'В ожидании')+'</span></div>').join('')+
+      '<div class="row"><b data-voice-id="'+p.id+'" style="color:'+core.palette[p.color]+'">'+core.symbols[p.color]+'　'+safeText(p.name)+(p.id===myId?' (ты)':'')+'</b><span>'+(!i?'Ведущий':p.ready?'Готов':'В ожидании')+'</span></div>').join('')+
+    rulesForm(net.pendingSettings||net.settings,host)+
     '<div class="inline">'+(host?button('start','Начать игру',true):button('ready',mine.ready?'Отменить готовность':'Я готов',true))+
     button('copy','Пригласить')+button('main','Выйти')+'</div>'+
-    '<p class="foot">Соберите пять жёлтых предохранителей. Включите щитовую и бегите к выходу. Карта — Tab, помощь другу — E, отвлечь монстра — Q.</p>');
+    '<p class="foot">После смены правил нужно подтвердить готовность заново. В игре голос слышат друзья и Равиль.</p>');
+  setRules();voice.panel();
   if(host&&!ready)panelEl.querySelector('[data-do=start]').disabled=true;
 }
 function finishScreen(){
   const g=gameState;
   const escaped=g.players.filter(p=>p.hp==='out').length;
-  const win=g.end==='won';
-  const story=win?(g.players.some(p=>p.read.length>=4)?
-    'На улице ты пересчитываешь фотографии. Теперь их восемь. На последней — ты у школьных дверей.':
-    'Из-за ограды слышен последний звонок. На этот раз двери остаются открытыми.'):'С утра охранник найдёт в журнале новую фотографию. На ней ты смотришь прямо в объектив.';
+  const [title,story]={
+    escape:['Побег','Вы все выбрались. Но кто пристегнулся на заднем сиденье?'],
+    left:['Вы меня забыли','Кто-то так и остался у школьного окна.'],
+    secret:['Последняя фотография','23:48. Стрелка сдвинулась. Больше никто не ждёт у сцены.'],
+    lost:['Вечный урок','23:47. В журнале появились новые имена.']
+  }[g.ending];
   const host=network?.members[0].id===myId;
-  display('result',tag('Звонок окончен　 /　 '+timeText(g.elapsed))+'<h2>'+(win?'Выход открыт':'Он поймал вас')+'</h2><p>'+story+'</p>'+
-    '<div class="row">Предохранители <span>'+g.count+' из 5</span></div>'+
+  display('result',tag('Звонок окончен　 /　 '+timeText(g.elapsed))+'<h2>'+title+'</h2><p>'+story+'</p>'+
+    '<div class="row">Предохранители <span>'+g.count+' из '+g.needed+'</span></div>'+
     '<div class="row">Спаслись <span>'+escaped+' из '+g.players.length+'</span></div>'+
-    '<div class="row">Прочитано записок <span>'+myself().read.length+' из 5</span></div>'+
+    '<div class="row">Прочитано записок <span>'+myself().read.length+' из '+core.notes.length+'</span></div>'+
+    '<div class="row">Фотографии <span>'+g.photos.length+' из 7</span></div>'+
     '<div class="row">Спасено друзей <span>'+myself().saves+'</span></div>'+
-    '<div class="inline">'+(!network?button('begin','Сыграть снова',true):host?button('lobby','В лобби',true):'')+button('main','В меню')+'</div>'+
+    '<div class="inline">'+(!network?button('solo','Сыграть снова',true):host?button('lobby','В лобби',true):'')+button('main','В меню')+'</div>'+
     (network&&!host?'<p class="foot">Ведущий может вернуть команду в лобби.</p>':''));
 }
 function startPlaying(){
@@ -153,7 +191,7 @@ function startPlaying(){
   keys.clear();
   if(!firstFrame){
     firstFrame=performance.now();
-    showNotice('Двери заперты. Загляни в охрану слева.\nУдерживай Tab, чтобы найти комнаты с предохранителями.',5.7);
+    showNotice(gameState.alt?'Двери заперты. Найди ключ от охраны. Удерживай J для журнала.':'Двери заперты. Найди пять предохранителей.',5.7);
   }
 }
 function mousePrompt(failed=false){
@@ -188,11 +226,15 @@ function enter(g){
   firstFrame=0;walking=bob=0;
   yaw=myself().yaw;pitch=myself().pitch;
   $('panic').hidden=true;$('notice').hidden=true;
-  resume(!!network);
+  skipHold=0;skipSent=false;pin=null;keys.clear();
+  staticAt=0;
+  if(g.intro){
+    introAt=performance.now();screenName='intro';screenEl.hidden=true;$('clock').hidden=true;$('hud').hidden=true;
+  }else resume(!!network);
 }
 function startSolo(){
   myId=1;
-  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}]));
+  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}],Math.random,{d:options.d,alt:options.alt,locks:options.locks,intro:true}));
 }
 async function fullscreen(){
   try{
