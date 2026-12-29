@@ -23,7 +23,8 @@ async function roomExchange(net,msg,signal){
   }
 }
 async function sendRoomPacket(net,body,signal){
-  if(!net.ws&&typeof WebSocket!=='undefined'&&performance.now()>=(net.retryWS||0)){
+  // The backup worker exposes the same protocol via POST only.
+  if(!net.ws&&!location.hostname?.endsWith('.chatgpt.site')&&typeof WebSocket!=='undefined'&&performance.now()>=(net.retryWS||0)){
     const endpoint=new URL('/room',location.href);
     endpoint.protocol=location.protocol==='https:'?'wss:':'ws:';
     try{

@@ -7,13 +7,17 @@ function token(n){
   return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>codeLetters[x%32]).join('');
 }
 function createRoom(){
-  return {code:token(6),settings:{d:1,alt:false},version:0,members:[],serial:0,round:0,game:null,tick:Date.now()};
+  return {code:token(6),settings:{d:1},version:0,members:[],serial:0,round:0,game:null,tick:Date.now()};
 }
 function cleanRoom(room,now){
   room.members=room.members.filter(m=>now-m.ping<40000);
   const game=room.game;
   if(!game)return;
-  if(!game.end)game.players=game.players.filter(p=>room.members.some(m=>m.id===p.id));
+  if(!game.end)game.players=game.players.filter(p=>{
+    if(room.members.some(m=>m.id===p.id))return true;
+    if(!game.intro)rules.spill(game,p);
+    return false;
+  });
   if(game.intro&&game.players.every(q=>q.skip))game.intro=0;
   rules.finish(game);
   let dt=Math.min(.65,Math.max(0,(now-room.tick)*.001));
@@ -46,10 +50,10 @@ function roomRequest(room,msg,now=Date.now()){
     return {left:true};
   }
   const selected=msg.settings;
-  if(!room.game&&host&&selected&&Number.isInteger(selected.d)&&rules.levels[selected.d]&&typeof selected.alt==='boolean'&&
+  if(!room.game&&host&&selected&&Number.isInteger(selected.d)&&rules.levels[selected.d]&&
     (selected.locks===undefined||typeof selected.locks==='boolean')&&
-    (selected.d!==room.settings.d||selected.alt!==room.settings.alt||!!selected.locks!==!!room.settings.locks)){
-    room.settings={d:selected.d,alt:selected.alt,...(selected.locks?{locks:true}:{})};room.version++;
+    (selected.d!==room.settings.d||!!selected.locks!==!!room.settings.locks)){
+    room.settings={d:selected.d,...(selected.locks?{locks:true}:{})};room.version++;
     for(const m of room.members)m.ready=false;
   }
   if(msg.kind==='ready'&&!room.game&&(msg.version??0)===room.version)member.ready=!!msg.ready;
@@ -69,7 +73,7 @@ function roomRequest(room,msg,now=Date.now()){
       if(!Number.isSafeInteger(id)||id<=p.ack)continue;
       p.ack=id;
       if(typeof dt==='string')rules.act(room.game,p,dt);
-      else if(Number.isFinite(dt)&&dt>0&&(args.length===6||args.length===7)&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
+      else if(Number.isFinite(dt)&&dt>0&&args.length>=6&&args.length<=8&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
         const seconds=Math.min(.22,dt,member.credit);
         rules.walk(room.game,p,args,seconds);
         member.credit-=seconds;
@@ -79,7 +83,7 @@ function roomRequest(room,msg,now=Date.now()){
   const members=room.members.map(({id,name,color,ready})=>({id,name,color,ready}));
   let game=room.game;
   // Do not distribute puzzle solutions, personal journal digits or a teammate's panel input.
-  if(game?.alt){
+  if(game){
     const player=game.players.find(p=>p.id===member.id);
     const seen=game.d===0?game.found:player.known;
     game={...game,code:Array.from(game.code,(v,i)=>seen.includes(i)?v:'_').join(''),

@@ -26,7 +26,7 @@ async function test(){
  assert((await send(5,'join')).error);
  assert.equal((await send(0,'start')).game,null);
  // Guests cannot set the round options. A host edit invalidates older ready messages.
- const opts={d:0,alt:false};
+ const opts={d:0};
  const guest=await send(1,'ready',{ready:true,settings:opts});
  assert.equal(guest.settings.d,1);
  const selected=await send(0,'sync',{settings:opts});
@@ -47,10 +47,10 @@ async function test(){
    assert.equal(vote.game.elapsed,0);
    assert.equal(vote.game.players.filter(p=>p.skip).length,i+1);
  }
- const packets=await Promise.all(players.map((_,i)=>send(i,'sync',{round:1,inputs:[[2,.14,1,0,0,0,0,0],[3,'throw']]})));
+ const packets=await Promise.all(players.map((_,i)=>send(i,'sync',{round:1,inputs:[[2,.14,1,0,0,0,0,0],[3,'flash']]})));
  assert(packets.every(x=>x.game));
- const view=await send(0,'sync',{round:1,inputs:[[3,'throw']]});
- assert(view.game.players.every(p=>p.bait===2 && p.z<15));
+ const view=await send(0,'sync',{round:1,inputs:[[3,'flash']]});
+ assert(view.game.players.every(p=>p.inventory.length===0 && !p.torch && p.z<15));
  assert(packets.every(x=>JSON.stringify(x.game.items)===JSON.stringify(view.game.items)));
  await send(0,'leave');
  const rem=await send(1,'sync');

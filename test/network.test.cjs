@@ -46,8 +46,25 @@ async function check(){
   assert.equal(start.game.intro,30);
   const votes=await Promise.all(list.map(c=>c.send('sync',{round:1,inputs:[[1,'skip']]})));
   assert.equal(votes.filter(v=>!v.game.intro).length,1);
+  // Exchange a real object over the same connections as movement. A resend
+  // cannot leave two ground meshes or duplicate the phone.
+  const transfer=[[2,.02,0,0,0,-.8,0,0],[3,'use'],[4,'drop']];
+  const sent=await list[2].send('sync',{round:1,inputs:transfer});
+  assert.equal(sent.game.drops.length,1);
+  const item=sent.game.drops[0],receiver=sent.game.players[3];
+  assert.equal(item.item.kind,'prop');
+  await list[2].send('sync',{round:1,inputs:transfer});
+  await pause(560);
+  const yaw=Math.atan2(receiver.x-item.x,receiver.z-item.z);
+  const reply=await list[3].send('sync',{round:1,inputs:[[2,.03,0,0,yaw,-.9,0,0],[3,'use']]});
+  assert.equal(reply.game.drops.length,0);
+  const shared=(await list[4].send('sync')).game;
+  assert.equal(shared.players[2].inventory.length,0);
+  assert.equal(shared.players[3].inventory.length,1);
+  assert.equal(shared.players[3].equipped,'prop');
+  assert.equal(shared.events.filter(e=>e.type==='drop').length,1);
   let packets=0,peak=0;const startMs=performance.now();
-  for(let i=2;i<=116;i++){
+  for(let i=5;i<=119;i++){
     const packetsAt=performance.now();
     const data=await Promise.all(list.map((c,id)=>c.send('sync',{round:1,inputs:[[i,.073,1,0,id*1.25,0,1,0]]})));
     assert(data.every(q=>q.game.players.length===5&&q.game.players.find(p=>p.id===q.id).ack===i));

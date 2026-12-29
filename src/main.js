@@ -17,28 +17,32 @@ function handleEvents(g){
     const me=e.id===myId;
     playEventSound(e,myself(),g);
     switch(e.type){
+      case 'push':if(me)showNotice('Толчок от '+e.value+'!',1.15);break;
       case 'empty':cue('breath',.55,e,.84);break;
       case 'cell':if(me){showNotice('Фонарик заряжен');effect(300,1200,.12,.17);}break;
       case 'info':if(me)showNotice(e.value);break;
+      case 'slotHint':if(me)showNotice(core.itemNames[e.value]+' · '+core.slotFor(e.value)+' — взять в руку',2.4,e.value);break;
       case 'note':if(me){
-        const [,,name,message]=core.notes[e.value];
-        showNotice(name+'\n'+message,9);effect(2700,1100,.34,.17,null,0,'noise');
+        const {title,text}=core.notes[e.value];
+        showNotice(title+'\n'+text,9);effect(2700,1100,.34,.17,null,0,'noise');
+      }break;
+      case 'basket':if(me||core.zone(myself())==='Спортзал'){
+        const who=g.players.find(q=>q.id===e.id);
+        showNotice((me?'Попадание!':(who?.name||'Игрок')+' попадает в кольцо!')+'　Счёт · '+e.value,2.4);
       }break;
       case 'fuse':
         ring();
-        showNotice(g.count===g.needed?'Комплект собран. '+(g.alt?'Проверь журнал на J.':'Включи питание в щитовой.'):
+        showNotice(g.count===g.needed?'Предохранители собраны. '+nextTask(g):
           'Предохранитель найден · '+g.count+' из '+g.needed,3);
         break;
       case 'photo':showNotice('Фотографии · '+g.photos.length+' / 7'+(g.photos.length===7?'\nВерни снимки в рюкзак у сцены.':''));break;
-      case 'tool':showNotice(e.value);break;
-      case 'key':showNotice('Ключ от охраны найден');break;
       case 'zip':showNotice('Снимки снова в рюкзаке. Выберись из школы.');break;
       case 'digit':if(me){
         const {slot,digit}=e.value;
         if(g.clues[e.value.i]?.kind===3)staticAt=g.elapsed+3;
         showNotice('Код рубильника\n'+[0,1,2,3].map(i=>i===slot?digit:'▢').join('　'),6);
       }break;
-      case 'pin':if(me){keys.clear();pin='';hiddenUI=false;$('hud').hidden=false;noteTimer=0;}break;
+      case 'pin':if(me){keys.clear();pin='';pinUnlocked=g.unlocked;hiddenUI=false;$('hud').hidden=false;noteTimer=0;}break;
       case 'death':showNotice(e.value+' погиб');break;
       case 'restored':showNotice('Свет включён. Равиль слышал щелчок.');break;
       case 'pulse':if(me)blackout=0;effect(1800,73,.21,.23,e,0,'noise');break;
@@ -95,21 +99,29 @@ function renderActors(g,p,viewer,dt,t){
   for(const a of avatars)a.person.visible=a.ground.visible=false;
   for(const q of g.players){
     if((q===viewer&&viewer.cam<0)||q.hidden>=0||q.hp==='out'||q.hp==='dead')continue;
-    const {person,legs,arms,ground,lampLight}=avatars[q.color];
+    const {person,jacket,legs,arms,ground,lampLight}=avatars[q.color];
     if(dist(person.position,q)>2)person.position.set(q.x,0,q.z);
+    const wobble=core.stumble(q,g.elapsed),tilt=wobble*(q.shove?.side||0);
     const knocked=q.hp==='down';
     person.visible=ground.visible=true;
     const blend=1-Math.exp(-dt*17);
-    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+(knocked?.27:0)+Math.sin(q.jump*5.93)*.49,person.position.z+(q.z-person.position.z)*blend);
-    person.rotation.set(knocked?1.39:0,q.yaw,0,'YXZ');
+    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+Math.sin(q.jump*5.93)*.49,person.position.z+(q.z-person.position.z)*blend);
+    person.rotation.set(knocked?1.39:-.25*wobble,q.yaw,.33*tilt,'YXZ');
+    const lean=core.eyes(g,q).lean;
+    jacket.rotation.z=-lean*.98;
+    jacket.position.x=lean*.31;
+    lampLight.position.x=-.31+lean;
     ground.position.set(q.x,core.floorY(q)+.006,q.z);
     person.scale.y=q.crouch?.79:1.04;
     lampLight.visible=q.torch&&!knocked;
     const gait=q.moving>0?Math.sin(q.steps*2.52)*.64:0;
     for(let i=0;i<2;i++){
-      legs[i].rotation.x=(i===0?1:-1)*gait;
+      legs[i].rotation.x=(i===0?1:-1)*(gait+.72*wobble);
+      arms[i].rotation.z=(i===0?-1:1)*(.235+1.41*wobble);
       arms[i].rotation.x=(i===0?-1:1)*gait+(i===0?.85:0);
     }
+    pigToy.carry(avatars[q.color],q,g.elapsed);
+    inventoryView.carry(avatars[q.color],q);
   }
   const m=g.enemy;
   for(const f of faces)f.visible=false;
@@ -145,11 +157,9 @@ function environment(g,t,dt){
   exitProgress=g.power?Math.min(1,exitProgress+dt*1.35):0;
   for(const {side,moving} of exitLeaves)moving.rotation.y=side*PI/2*exitProgress**2*(3-2*exitProgress);
   renderPickups(g,roomTime);
-  renderLocks(g,t);
-  cans.forEach((obj,i)=>{
-    const can=g.bait[i];obj.visible=!!can;
-    if(can){obj.position.set(can.x,core.floorY(can)+.081,can.z);obj.rotation.z=PI/2;}
-  });
+  renderBasketball(g,roomTime,dt);
+  renderLocks(g,roomTime);
+  inventoryView.floor(g,roomTime);
   clock.value=t;
   const dim=options.flicker&&g.lightsAt>0?clamp(.65-(g.lightsAt-roomTime),0,.65):0;
   outage.value=blackout>t||core.isDark(g)||g.power?1:dim;
@@ -165,16 +175,19 @@ function journalText(g,p){
   const missing=g.clues.filter(c=>!g.found.includes(c.slot)).map(c=>hints[c.kind]);
   const text=['<b>23:47　 /　 '+core.levels[g.d].title+'</b>',
     'Предохранители '+g.count+' / '+g.needed+'　·　Фотографии '+g.photos.length+' / 7'];
-  if(g.alt){
-    text.push('Ключ от охраны '+(g.hasKey?'есть':'остался на стойке вестибюля'));
-    text.push(g.d<2?'Код　'+code:'Цифры нужно запомнить · найдено '+g.found.length+' / 4');
-    if(missing.length)text.push('Осталось проверить — '+missing.join(', ')+'.');
-    text.push('Тумблеры — '+(g.players.length===1&&p.readSequence?g.sequence.split('').join(' → '):'проверь монитор в охране'));
-  }
-  if(g.locks)text.push('В связке — '+(core.lockTools.filter((_,i)=>g.locks.tools[i]).map(q=>q.name).join(', ')||'пусто'));
+  text.push(core.locked(g,core.guardGate)?'Дверь охраны заперта':'Дверь охраны отперта');
+  text.push(g.d<2?'Код　'+code:'Цифры нужно запомнить · найдено '+g.found.length+' / 4');
+  if(missing.length)text.push('Осталось проверить — '+missing.join(', ')+'.');
+  const sequence=g.players.length===1&&p.readSequence?g.sequence.split('').join(' → '):
+    g.sequenceRead?'команда проверила монитор охраны':'проверь монитор в охране';
+  text.push('Тумблеры — '+sequence);
+  text.push('<b>'+nextTask(g)+'</b>');
+  text.push('Tab — инвентарь　 1–9 — достать или убрать　 X — выбросить\nВыбери ключ или болторез и нажми E у замка.');
   if(g.photos.length===7)text.push(g.secret?'Снимки возвращены.':'Отнеси снимки к сцене.');
   text.push('F — фонарик　 B — батарейки　 ПКМ — вспышка (25%)');
-  for(const i of p.read)text.push('<b>'+core.notes[i][2]+'</b>\n'+core.notes[i][3]);
+  if(core.amount(p,'pig'))text.push('Резиновая свинка · G — убрать или достать · ЛКМ или R — сжать. Равиль слышит писк.');
+  if(core.amount(p,'ball'))text.push('Мяч · T — убрать или достать · ЛКМ или R — бросить. Равиль слышит отскоки.');
+  for(const i of p.read)text.push('<b>'+core.notes[i].title+'</b>\n'+core.notes[i].text);
   return text.join('\n\n');
 }
 function squad(g,p){
@@ -194,13 +207,16 @@ function squad(g,p){
   }).join('');
   if($('team')._value!==html){$('team').innerHTML=html;$('team')._value=html;}
 }
+const objectives={
+  key:'Найди ключ от охраны',door:'Открой дверь охраны',monitor:'Проверь монитор охраны',
+  digits:'Найди цифры кода · J',fuses:'Собери остальные предохранители',
+  code:'Введи код в щитовой',switches:'Введи порядок тумблеров в щитовой',exit:'Беги к выходу в вестибюле'
+};
+const nextTask=g=>objectives[core.goal(g)];
+let pinUnlocked=false;
 function objective(g){
-  if(g.power)return 'Беги к выходу в вестибюле';
-  let task='Предохранители　'+g.count+' / '+g.needed;
-  if(g.alt)task+='　·　Цифры　'+g.found.length+' / 4';
-  if(g.alt&&!g.hasKey)task+='\nНайди ключ от охраны';
-  else if(g.count===g.needed)task+=g.alt&&g.found.length<4?'\nНайди код рубильника · J':
-    g.alt&&!g.unlocked?'\nВведи код в щитовой':g.alt&&!g.sequenceRead?'\nПроверь монитор охраны':'\nВключи рубильник в щитовой';
+  if(g.power)return nextTask(g);
+  let task='Предохранители　'+g.count+' / '+g.needed+'　·　Цифры　'+g.found.length+' / 4\n'+nextTask(g);
   if(g.lightsOff&&core.stage(g)<4)task+='\nВосстанови свет в щитовой';
   return task;
 }
@@ -209,23 +225,31 @@ function hud(g,p){
   $('task').textContent=objective(g);
   squad(g,p);
   $('battery').value=p.energy;$('stamina').value=p.stamina;
-  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B × '+p.spares;
-  $('cans').textContent='Q  Банки × '+p.bait+(p.pulseReady>g.elapsed?' · Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'');
+  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.cellLimit;
+  const teammate=core.pushTarget(g,p);
+  $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
+    p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
+    p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　');
+  $('leanHint').hidden=!core.nearCover(g,p)||pin!==null||!!p.lean||keys.has('Tab');
+  if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
   $('notice').hidden=performance.now()>noteTimer;
-  $('starter').hidden=performance.now()-firstFrame>11200||p.hp!=='up'||p.hidden>=0;
+  $('starter').hidden=performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null;
   const action=core.prompt(g,p);
-  if(action?.kind!=='panel'||g.power)pin=null;
+  if(action?.kind!=='panel'||!['code','switches'].includes(core.goal(g)))pin=null;
+  if(pin!==null&&pinUnlocked!==g.unlocked){pin='';pinUnlocked=g.unlocked;}
   $('pin').hidden=pin===null;
   if(pin!==null){
     const count=g.unlocked?3:4;
     $('pin').innerHTML='<b>'+(g.unlocked?'ПОРЯДОК ТУМБЛЕРОВ':'КОД РУБИЛЬНИКА')+'</b><strong>'+pin.padEnd(count,'_')+'</strong>Цифры · Enter — подтвердить<br>Backspace — стереть　E — выйти';
   }
   $('journal').hidden=!keys.has('KeyJ')||pin!==null;
+  drawInventory(g,p);
   if(!$('journal').hidden){
     const html=journalText(g,p);
     if($('journal')._value!==html){$('journal').innerHTML=html;$('journal')._value=html;$('journal').scrollTop=0;}
   }
-  $('prompt').hidden=!action||pin!==null;
+  const swinging=action?.kind==='door'&&g.elapsed-g.swings[action.index]?.start<core.swingDuration;
+  $('prompt').hidden=!action||pin!==null||swinging;
   if(action)$('prompt').textContent='E　'+action.label+(p.cam>=0?'　·　Пробел — сменить камеру':p.restore?' · '+Math.floor(50*p.restore)+'%':'');
   if(p.hp!=='up'){
     $('prompt').hidden=false;
@@ -252,7 +276,8 @@ function renderRound(g,dt,t){
     const key=k=>Number(pin===null&&keys.has(k));
     lookBy((key('ArrowLeft')-key('ArrowRight'))*dt*1.88,(key('PageUp')-key('PageDown'))*dt);
     const input=[key('KeyW')-key('KeyS')+key('ArrowUp')-key('ArrowDown'),key('KeyD')-key('KeyA'),yaw,pitch,
-      key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE')];
+      key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),
+      key('AltLeft')||key('AltRight')||key('MiddleMouse')];
     for(let time=dt;time>.0001;time-=.05){
       const seconds=Math.min(.05,time);
       if(p.hp==='up')predict(g,p,input,seconds);
@@ -271,7 +296,7 @@ function renderRound(g,dt,t){
     const [x,y,z,angle]=fixedCams[viewer.cam];
     camera.position.set(x,y,z);camera.rotation.set(-.238,angle,0,'YXZ');
     $('camView').firstElementChild.textContent=(fault?'СБОЙ ЗАПИСИ':'КАМЕРА 0'+(viewer.cam+1))+
-      (viewer===p?'\nГромкоговоритель · 1 Спортзал / 2 Библиотека':'')+(g.alt&&g.sequence?'\nТУМБЛЕРЫ  '+g.sequence.split('').join(' → '):'');
+      (viewer===p?'\nГромкоговоритель · 1 Спортзал / 2 Библиотека':'')+(g.sequence?'\nТУМБЛЕРЫ  '+g.sequence.split('').join(' → '):'');
     if(cameraShock){
       cameraShock=false;ghostAt(x-1.42*Math.sin(angle),z-1.42*Math.cos(angle),1.2);
     }
@@ -284,8 +309,10 @@ function renderRound(g,dt,t){
     bob+=((viewer.moving>0?1:0)-bob)*Math.min(1,dt*14);
     walking=viewer.steps*2.41;
     const height=core.floorY(viewer)+(viewer.crouch?1.05:1.595);
-    camera.position.set(viewer.x,height+.034*Math.sin(walking)*bob+.52*Math.sin(viewer.jump*5.93),viewer.z);
-    camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,0,'YXZ');
+    const wobble=core.stumble(viewer,g.elapsed);
+    const eye=core.eyes(g,viewer);
+    camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+.52*Math.sin(viewer.jump*5.93),eye.z);
+    camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
   }
   const showTorch=viewer.torch&&!surveillance&&!hiding&&viewer.hp==='up';
   const weak=options.flicker&&viewer.energy<15&&Math.sin(g.elapsed*2.15)>.87&&Math.sin(g.elapsed*17)>0;
@@ -298,6 +325,8 @@ function renderRound(g,dt,t){
   lamp.rotation.y=.215;
   environment(g,t,dt);
   renderActors(g,p,viewer,dt,t);
+  pigToy.render(g,p,viewer,t,dt,active);
+  inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null,g);
   if(active&&!g.end)hud(g,p);
 }
 
@@ -347,6 +376,7 @@ function cinematicFrame(g,dt){
   if(!g.end||screenName==='result')return false;
   handleEvents(g);
   if(!deadAt){
+    pigToy.stop();
     clearTimeout(lockTimer);lockTimer=null;
     deadAt=performance.now()+(g.end==='won'?350:980);
     screenName='ending';screenEl.hidden=true;
@@ -380,7 +410,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.altKey||e.target.tagName==='INPUT')return;
+  if(e.metaKey||e.target.tagName==='INPUT')return;
+  if(e.altKey){
+    if(!playing()||!['AltLeft','AltRight','KeyA','KeyD'].includes(e.code))return;
+    e.preventDefault();
+  }
   if(screenName==='intro'){
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)keys.add(e.code);}
     return;
@@ -405,13 +439,29 @@ window.addEventListener('keydown',e=>{
   if(!playing())return;
   if(['Tab','Space','KeyW','KeyS','KeyA','KeyD','KeyF','ControlLeft','ControlRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
   if(e.repeat)return;keys.add(e.code);
+  const number=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+  if(number){
+    const n=number[1];
+    if(myself().cam<0)command('slot'+n);
+    else if(n==='1'||n==='2')command(n==='1'?'west':'east');
+    return;
+  }
   switch(e.code){
-    case 'Digit1':if(myself().cam>=0)command('west');break;
-    case 'Digit2':if(myself().cam>=0)command('east');break;
+    case 'KeyX':if(!keys.has('KeyJ'))command('drop');break;
     case 'KeyE':command('use');break;
     case 'KeyF':command('flash');break;
     case 'KeyB':command('cell');break;
-    case 'KeyQ':command('throw');break;
+    case 'KeyQ':if(!keys.has('KeyJ'))command('throw');break;
+    case 'KeyZ':if(!keys.has('KeyJ'))command('push');break;
+    case 'KeyG':if(myself().pig&&!keys.has('KeyJ'))command('pocket');break;
+    case 'KeyI':if(myself().pig?.out&&!keys.has('KeyJ'))command('inspect');break;
+    case 'KeyT':if(!keys.has('KeyJ'))command('ball');break;
+    case 'KeyR':
+      if(!keys.has('KeyJ')){
+        if(myself().equipped==='ball')command('shoot');
+        else if(myself().pig?.out)command('squeeze');
+      }
+      break;
     case 'Space':
       if(myself().hp!=='up')watch++;
       else command(myself().cam>=0?'next':'jump');
@@ -436,8 +486,14 @@ document.addEventListener('pointerlockchange',()=>{
 });
 canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio();resume();}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('mouseup',e=>{if(e.button===1)keys.delete('MiddleMouse');});
 canvas.addEventListener('mousedown',e=>{
+  if(e.button===1&&playing()&&mouseLocked()&&pin===null){e.preventDefault();keys.add('MiddleMouse');return;}
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
+  if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
+    const action={pig:'squeeze',prop:'throw',cell:'cell',ball:'shoot'}[myself().equipped];
+    if(action)command(action);
+  }
 });
 canvas.addEventListener('mousemove',e=>{
   if(!mouseLocked()||!playing())return;

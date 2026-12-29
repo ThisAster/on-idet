@@ -1,5 +1,7 @@
 // Fixed props keep their mounts. Only lids, drawers and their contents move.
 const prints=await Promise.all(photos.map(uri=>new T.TextureLoader().loadAsync(uri)));
+// Reuse the exact meshes for shelves, hands and items on the floor.
+const carryProps={};
 const renderPickups=(()=>{
 const zinc=0x9ea5a1,brass=0xb88b41,ink=0x202327,soap=0xd6cbb0;
 const cub=(o,x,y,z,w,h,d,c,k=0,a=0)=>box(o,x,y,z,w,h,d,c,k,[0,a,0]);
@@ -96,12 +98,34 @@ function batteryPair(o){
 
 const warning=panelLabel('⚡ 220 В','#211f18','#ddae39');
 const label=panelLabel('ОСВЕЩЕНИЕ','#e9dcbf','#242f36');
+// This mount shares the front plane of the middle coat. Only the flap
+// and the battery pack move when the pocket is searched.
+function coatPocket(root){
+  const cloth=0x45617a,stitch=0xafa78c;
+  const flap=part(root,0,.117,.102),base=part(root,0,0,0);
+  box(root,0,-.013,.003,.302,.29,.012,0x263645);
+  box(root,0,-.058,.09,.294,.206,.019,cloth);
+  box(root,0,-.152,.046,.289,.019,.095,cloth);
+  for(const s of [-1,1]){
+    box(root,s*.141,-.058,.047,.015,.201,.098,0x364b5c);
+    for(let n=0;n<9;n++)box(root,s*.129,.026-n*.019,.101,.003,.011,.002,stitch);
+  }
+  box(root,0,.036,.101,.298,.013,.008,0x7f8e98);
+  box(root,0,.119,.052,.304,.016,.105,cloth);
+  box(flap,0,-.069,.003,.309,.145,.016,0x536e80);
+  for(let n=-7;n<=7;n++)box(flap,n*.019,-.123,.012,.011,.003,.002,stitch);
+  bar(flap,[0,-.091,.011],[0,-.091,.022],.021,brass,12,12);
+  base.rotation.x=1.43;
+  base.scale.setScalar(.68);
+  return {root,base,flap,type:'pocket'};
+}
 const cases=core.sites.map(s=>{
   const root=part(scene,s.x,core.floorY(s)+s.y,s.z,s.turn),type=s.caseType;
-  const pocket=type==='pocket',drawer=type==='drawer',lid=type==='box';
+  if(type==='pocket')return coatPocket(root);
+  const drawer=type==='drawer',lid=type==='box';
   const base=part(root,0,0,0);
-  const flap=part(root,0,pocket?.185:.191,-.205);
-  const color=pocket?0x67513f:drawer?0x7d5533:0x525f5b;
+  const flap=part(root,0,.191,-.205);
+  const color=drawer?0x7d5533:0x525f5b;
   box(base,0,.018,0,.68,.036,.43,ink);
   for(const sign of [-1,1]){
     box(base,sign*.332,.091,0,.022,.15,.429,color);
@@ -112,14 +136,12 @@ const cases=core.sites.map(s=>{
     for(const dir of [-1,1])box(root,.36*dir,.104,0,.031,.208,.466,color,4);
     box(base,0,.107,.232,.687,.208,.04,color,4);
     box(base,0,.112,.265,.165,.029,.055,zinc,12);
-  }else if(pocket||lid){
+  }else if(lid){
     box(flap,0,0,.21,.69,.038,.45,color);
-    box(flap,0,-.045,.444,.108,.115,.025,pocket?0xc2a67b:brass,12);
-    if(lid){
-      paper(flap,-.117,.02,.174,.26,.084,warning);
-      box(flap,0,.043,.31,.23,.04,.046,zinc,12);
-      for(const x of [-.26,.26])box(flap,x,0,.214,.027,.049,.46,0x373e40);
-    }
+    box(flap,0,-.045,.444,.108,.115,.025,brass,12);
+    paper(flap,-.117,.02,.174,.26,.084,warning);
+    box(flap,0,.043,.31,.23,.04,.046,zinc,12);
+    for(const x of [-.26,.26])box(flap,x,0,.214,.027,.049,.46,0x373e40);
   }
   return {root,base,flap,type};
 });
@@ -161,6 +183,7 @@ piece(key,new T.TorusGeometry(.065,.017,7,18),-.104,0,0,brass,12,[PI/2,0,0]);
 box(key,.072,0,0,.263,.032,.032,brass,12);
 for(const x of [.141,.183])box(key,x,0,.029,.023,.032,.061,brass,12);
 paper(key,-.215,.007,0,.188,.09,panelLabel('ОХРАНА','#3a2f1f','#e9d185'));
+Object.assign(carryProps,{guard:key,fuse:goods.fuse[0],cell:goods.cell[0],photo:gallery});
 const reflection=part(scene,0,0,0);
 panel(reflection,0,0,0,1.08,1.33,0,pictures[2],7);
 let reflectedUntil=0,reflectedAt=0,lastDigit=0,lastRound=-1;
@@ -173,8 +196,8 @@ const hints=Array.from({length:4},(_,i)=>{
   if(i===0){
     panel(prop,0,1.54,0,1.09,.335,0,panelLabel('▢  ▢  ▢  ▢','#bac7b8','#324341'));
   }else if(i===1){
-    box(prop,0,.012,0,.47,.02,.43,0xf3e7d6);
-    paper(prop,0,.023,0,.4,.32,prints[6]);
+    box(prop,0,.002,0,.47,.004,.43,0xf3e7d6);
+    paper(prop,0,.0045,0,.4,.32,prints[6]);
   }else if(i===2){
     box(prop,0,1.59,0,1.23,1.48,.06,0x67594c);
     box(prop,0,1.59,.036,1.115,1.36,.018,0x7c9a9e,12);
@@ -188,7 +211,7 @@ const hints=Array.from({length:4},(_,i)=>{
 });
 return function renderPickups(g,time){
   for(const list of Object.values(goods))for(const item of list)item.visible=false;
-  gallery.forEach((photo,i)=>photo.visible=!g.photos.includes(i));
+  gallery.forEach((photo,i)=>photo.visible=core.photoAvailable(g,i));
   if(g.elapsed<lastRound||!g.elapsed){lastDigit=0;reflectedUntil=0;}
   lastRound=g.elapsed;
   const digit=g.events.findLast(e=>e.type==='digit'&&e.id===myId&&g.clues[e.value.i]?.kind===2);
@@ -210,14 +233,14 @@ return function renderPickups(g,time){
       chalk.needsUpdate=true;lastName=name;
     }
   }
-  key.visible=g.alt&&!g.hasKey;
+  key.visible=!g.hasKey;
   powerLed.visible=core.isDark(g);
   handle.rotation.x=powerLed.visible?.85:-.85;
   hints.forEach((hint,i)=>{
     const at=g.clues[i];
     hint.visible=!!at;
     if(!at)return;
-    hint.position.set(at.x,i===1&&at.z<0?.85:i===3&&at.x===core.radio.x?.85:0,at.z);
+    hint.position.set(at.x,at.y??(i===3&&at.x===core.radio.x?.85:0),at.z);
     if(i===0&&at.z>-20)hint.position.z-=.045;
     hint.rotation.y=i===0&&at.z>-20?PI:0;
     if(i===3&&at.x===core.terminal.x)hint.visible=false;
@@ -225,8 +248,13 @@ return function renderPickups(g,time){
   cases.forEach(({root,base,flap,type},i)=>{
     root.visible=dist(camera.position,root.position)<25;
     const k=clamp((time-(g.opened[i]??Infinity))/.32,0,1);
-    flap.rotation.x=-1.87*k;
-    base.position.z=type==='drawer'?.44*k:0;
+    if(type==='pocket'){
+      flap.rotation.x=-2.38*k;
+      base.position.set(0,-.045+.102*k,.016+.037*k);
+    }else{
+      flap.rotation.x=-1.87*k;
+      base.position.z=type==='drawer'?.34*k:0;
+    }
   });
   const next={fuse:0,cell:0};
   for(const o of g.items){

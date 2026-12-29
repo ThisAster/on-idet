@@ -68,41 +68,9 @@ lamp.rotation.x=.145;
 const beamGlow=halo(lamp,0,.013,-.349,.29,.26,0xffd385,.49);
 
 
-// Rings are [height, half width, half depth, depth offset, side offset].
-// Use a softly squared cross-section on the pack, rounder on the hood.
-function garment(root,levels,color,segments=12,square=.84,wrinkle=.01,kind=9){
-  const vertices=[];
-  const profile=v=>Math.sign(v)*Math.pow(Math.abs(v),square);
-  const rows=levels.map(([y,w,d,z=0,x=0])=>{
-    const row=[];
-    for(let i=0;i<segments;i++){
-      const angle=2*PI*i/segments;
-      const shift=(rnd()-.5)*wrinkle;
-      row.push([x+(w+shift)*profile(Math.cos(angle)),y+shift*.6,z+(d+shift)*profile(Math.sin(angle))]);
-    }
-    return row;
-  });
-  for(let j=1;j<rows.length;j++){
-    const lo=rows[j-1],hi=rows[j];
-    for(let i=0;i<segments;i++){
-      const k=(i+1)%segments;
-      vertices.push(...lo[i],...hi[i],...hi[k],...hi[k],...lo[k],...lo[i]);
-    }
-  }
-  for(const [row,reverse] of [[rows[0],false],[rows[rows.length-1],true]]){
-    for(let i=1;i<segments-1;i++){
-      if(reverse)vertices.push(...row[0],...row[i+1],...row[i]);
-      else vertices.push(...row[0],...row[i],...row[i+1]);
-    }
-  }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  geo.computeVertexNormals();
-  piece(root,geo,0,0,0,color,kind);
-}
 function avatar(color){
 const person=part(scene,0,0,0);
-const legs=[],arms=[];
+const legs=[],arms=[],hands=[];
 const navy=0x284384,charcoal=0x242631,yellow=core.palette[color];
 const jacket=part(person,0,.865,0);
 jacket.rotation.x=-.19;
@@ -120,6 +88,7 @@ for(const s of [-1,1]){
     [-.164,.076,.087],[-.085,.087,.088],[.008,.086,.091],[.057,.05,.059]],navy);
   garment(arm,[[-.178,.085,.096],[-.119,.09,.097]],0xe1dcc7,12,.87,.002);
   const lower=part(arm,0,-.268,0);
+  hands.push(lower);
   lower.rotation.x=s>0?.67:.56;
   garment(lower,[[-.316,.052,.054],[-.274,.053,.058],[-.24,.07,.07],
     [-.185,.063,.071],[-.134,.08,.079],[-.053,.082,.08],[.022,.059,.065]],navy);
@@ -186,7 +155,7 @@ const patch=texture(128,128,(c,w,h)=>{
 panel(pack,0,.151,.152,.19,.187,0,patch,7);
 const ground=pool(scene,0,.01,0,1.44,1.51);
 const lampLight=halo(person,-.31,1.1,-.38,.54,.54,0xffd791,.78);
-return {person,legs,arms,ground,lampLight};
+return {person,jacket,legs,arms,hands,ground,lampLight};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();

@@ -29,9 +29,9 @@ function take(g,p,o){
   use(g,p,o,'take',g.items.indexOf(o));
   assert(o.taken);
 }
-function fixture(d=1,alt=false){
+function fixture(d=1){
   const room=createRoom(),time=Date.now();
-  const host=roomRequest(room,{kind:'create',settings:{d,alt}},time);
+  const host=roomRequest(room,{kind:'create',settings:{d}},time);
   const guest=roomRequest(room,{kind:'join'},time);
   const send=(user,kind='sync',fields={})=>roomRequest(room,{kind,secret:user.secret,version:host.version,
     inputs:[],round:room.round,...fields},time);
@@ -45,7 +45,8 @@ test('intro freezes simulation, loud input, movement, stamina and power until th
   const start={...p},m={...g.enemy};
   core.talk(g,p,3);core.walk(g,p,[1,0,0,0,1,0],.1);core.act(g,p,'throw');
   advance(g,100);assert.equal(g.elapsed,0);assert.equal(p.voice,0);
-  for(const key of ['energy','x','z','bait','stamina'])assert.equal(p[key],start[key],key);
+  for(const key of ['energy','x','z','stamina'])assert.equal(p[key],start[key],key);
+  assert.equal(p.inventory.length,0);
   assert.deepEqual(g.enemy,m);assert.equal(core.prompt(g,p),null);
   for(const q of g.players.slice(1)){core.act(g,q,'skip');core.act(g,q,'skip');}
   assert(g.intro>0);core.act(g,p,'skip');assert.equal(g.intro,0);
@@ -56,9 +57,9 @@ test('intro freezes simulation, loud input, movement, stamina and power until th
   assert.equal(skipped.intro,0);assert.deepEqual(skipped.enemy,solo.enemy);
 });
 test('host options, departed voter, repeat lobby and a fresh round',()=>{
-  const {room,send,host,guest}=fixture(3,true);
-  assert.equal(room.game.d,3);assert.equal(room.game.needed,3);
-  send(host,'sync',{inputs:[[1,'skip']],settings:{d:0,alt:false}});
+  const {room,send,host,guest}=fixture(3);
+  assert.equal(room.game.d,3);assert.equal(room.game.needed,5);
+  send(host,'sync',{inputs:[[1,'skip']],settings:{d:0}});
   assert(room.game.intro>0);assert.equal(room.game.d,3);
   send(guest,'leave');assert.equal(room.game.intro,0);
   Object.assign(room.game,{photos:[0,1,2],found:[0],hasKey:true});
@@ -69,26 +70,46 @@ test('host options, departed voter, repeat lobby and a fresh round',()=>{
   assert.equal(second.round,2);assert.equal(second.game.intro,30);
   assert.equal(second.game.players[0].skip,false);
   assert.equal(second.game.hasKey,false);assert.deepEqual(second.game.found,[]);assert.deepEqual(second.game.photos,[]);
-  assert.deepEqual(second.settings,{d:3,alt:true});
+  assert.deepEqual(second.settings,{d:3});
 });
 test('fresh maps distribute items and start the hunter out of sight at all four difficulties',()=>{
   const starts=new Set();
   for(let seed=1;seed<=80;seed++){
-    const d=seed%4,alt=seed%3===0;
-    const g=fresh({d,alt},seed%5+1,seed*7919);
+    const g=fresh({d:seed%4},seed%5+1,seed*7919);
     starts.add(g.enemy.x+','+g.enemy.z);
     assert(!core.overlap(g.enemy,.31));
     for(const p of g.players)assert(core.dist(p,g.enemy)>=15&&core.blocked(p,g.enemy,g));
     const fuses=g.items.filter(o=>o.kind==='fuse');
-    assert.equal(fuses.length,alt?3:5);
+    assert.equal(fuses.length,5);
     assert.equal(new Set(fuses.map(o=>core.sites[o.site].group)).size,fuses.length);
     assert.equal(g.items.length,new Set(g.items.map(o=>o.site)).size);
     assert.equal(new Set(g.items.filter(o=>o.kind==='cell').map(o=>core.sites[o.site].group)).size,5);
-    assert.equal(g.clues.length,alt?4:0);
+    assert.equal(g.clues.length,4);
     assert.equal(new Set(g.clues.map(c=>c.slot)).size,g.clues.length);
     assert.equal(new Set(g.clues.map(c=>core.zone(c))).size,g.clues.length);
   }
   assert(starts.size>=3);
+});
+test('all seven notes can be read on their furniture and saved once per player',()=>{
+  const g=fresh({locks:true},2),[p,partner]=g.players;
+  p.pitch=-.63;
+  assert.equal(core.notes.length,7);
+  for(const [i,n] of core.notes.entries()){
+    assert(core.props.includes(n.support));
+    use(g,p,n,'note',i);
+    const event=g.events.at(-1);
+    assert.equal(event.type,'note');assert.equal(event.value,i);
+    core.act(g,p,'use');
+    assert.equal(p.read.length,i+1);
+  }
+  assert.deepEqual(p.read,[0,1,2,3,4,5,6]);
+  assert.deepEqual(partner.read,[]);
+  Object.assign(p,{x:core.notes[0].x,z:14.11,yaw:Math.PI,pitch:0});
+  assert.equal(core.prompt(g,p).kind,'monitor');
+  p.pitch=-.7;
+  assert.equal(core.prompt(g,p).kind,'note');
+  Object.assign(p,{x:-11.9,z:14.06});
+  assert.equal(core.prompt(g,p).kind,'open');
 });
 test('equipped batteries, reserve cells, global containers and single pickup',()=>{
   const g=fresh({},2),[one,two]=g.players;
@@ -97,12 +118,12 @@ test('equipped batteries, reserve cells, global containers and single pickup',()
   assert.equal(g.opened[box.site],0);
   stand(g,two,box,'take',g.items.indexOf(box));
   Object.assign(one,{x:two.x,z:two.z,yaw:two.yaw});
-  core.act(g,two,'use');assert(box.taken);assert.equal(two.spares,1);
+  core.act(g,two,'use');assert(box.taken);assert.equal(core.amount(two,'cell'),1);
   assert.notEqual(core.prompt(g,one)?.index,g.items.indexOf(box));
-  assert.equal(one.spares,0);
-  core.act(g,two,'cell');assert.equal(two.spares,1);
+  assert.equal(core.amount(one,'cell'),0);
+  core.act(g,two,'cell');assert.equal(core.amount(two,'cell'),1);
   two.energy=12;two.torch=false;core.act(g,two,'cell');
-  assert.equal(two.energy,62);assert.equal(two.spares,0);assert(two.torch);
+  assert.equal(two.energy,62);assert.equal(core.amount(two,'cell'),0);assert(two.torch);
   const empty=core.sites.findIndex((s,i)=>s.caseType==='drawer'&&!g.items.some(o=>o.site===i));
   use(g,one,core.sites[empty],'open',empty);assert.equal(g.events.at(-1).value,'Пусто');
 });
@@ -132,19 +153,24 @@ test('blackout interruption, 2 second restoration, global click, fourth fuse and
   take(g,q,fuses[3]);assert.equal(p.restore,0);
   assert.equal(g.lightsAt,0);assert(core.isDark(g));assert.notEqual(core.prompt(g,p)?.kind,'light');
   take(g,q,fuses[4]);use(g,p,core.control,'panel');
+  assert(!g.power&&core.isDark(g),'fuses alone cannot open the exit');
+  const tasks=require('../scripts/mission-check.cjs')(core,g,p,(point,kind)=>use(g,p,point,kind));
+  tasks.security();tasks.clues();tasks.power();
   assert(g.power);assert(!core.isDark(g));assert(!g.enemy.checkPanel);
 });
-test('alternate route can be solved from real prompts across all clue types and difficulties',()=>{
+test('unified round can be solved from real prompts across all clue types and difficulties',()=>{
   const variants=new Set();
   for(let seed=1;seed<=24;seed++){
-    const g=fresh({alt:true,d:seed%4},1,seed*7919),p=g.players[0];
+    const g=fresh({d:seed%4},1,seed*7919),p=g.players[0];
     assert.equal(new Set(g.clues.map(c=>core.zone(c))).size,4);
     const door=core.doors.findIndex(d=>d.label==='Охрана');
     use(g,p,core.doors[door],'door',door);assert.equal(g.open[door],false);
     use(g,p,core.guardKey,'key');assert(g.hasKey);
+    use(g,p,core.doors[door],'door',door);assert.equal(g.open[door],false);
+    core.act(g,p,'slot3');
     use(g,p,core.doors[door],'door',door);assert(g.open[door]);
     g.items.filter(o=>o.kind==='fuse').forEach(o=>take(g,p,o));
-    assert(core.isDark(g));assert.equal(g.count,3);
+    assert(core.isDark(g));assert.equal(g.count,5);
     use(g,p,core.terminal,'monitor');assert(g.sequenceRead);core.act(g,p,'use');
     const code=[];
     for(const [i,c] of g.clues.entries()){
@@ -170,9 +196,44 @@ test('alternate route can be solved from real prompts across all clue types and 
   }
   assert.equal(variants.size,12);
 });
+test('one shared mission lets partners split the supplies, monitor and panel',()=>{
+  const {room,host,guest,send}=fixture();
+  const g=room.game,[a,b]=g.players;
+  const act=(user,key)=>send(user,'sync',{inputs:[[(user===host?a:b).ack+1,key]]}).game;
+  act(host,'skip');act(guest,'skip');
+  assert.equal(core.goal(g),'key');
+  g.items.filter(o=>o.kind==='fuse').forEach((o,i)=>take(g,i%2?a:b,o));
+  assert.equal(core.amount(a,'fuse'),2);assert.equal(core.amount(b,'fuse'),3);
+  stand(g,a,core.control,'panel');
+  act(host,'pin'+g.code);assert(!g.unlocked&&!g.power);
+  use(g,b,core.guardKey,'key');act(guest,'slot3');
+  use(g,b,core.barriers[core.guardGate],'door');
+  assert.equal(core.goal(send(host).game),'monitor');
+  act(host,'pin'+g.code);assert(!g.unlocked);
+  stand(g,b,core.terminal,'monitor');
+  const order=act(guest,'use').sequence;
+  assert.equal(order.length,3);assert.equal(send(host).game.sequence,'');
+  act(guest,'use');
+  assert.equal(core.goal(g),'digits');
+  act(host,'pin'+g.code);assert(!g.unlocked);
+  const tasks=require('../scripts/mission-check.cjs')(core,g,b,(point,kind)=>use(g,b,point,kind));
+  tasks.clues();
+  assert.equal(core.goal(send(host).game),'code');
+  const code=send(guest).game.code;
+  assert.equal(code,g.code);
+  assert.equal(core.goal(act(host,'pin'+code)),'switches');
+  assert.equal(core.goal(send(guest).game),'switches');
+  act(host,'pin'+(order==='123'?'321':'123'));assert(!g.power);
+  assert.equal(core.goal(act(host,'pin'+order)),'exit');
+  for(const p of [a,b]){
+    assert.equal(core.amount(p,'fuse'),0);
+    use(g,p,core.exit,'exit');
+  }
+  assert.equal(send(guest).game.ending,'escape');
+});
 test('the room server protects personal code digits and keeps the sequence on camera',()=>{
   for(let d=0;d<4;d++){
-    const {host,guest,room,send}=fixture(d,true);
+    const {host,guest,room,send}=fixture(d);
     const g=room.game,[a,b]=g.players;
     send(host,'sync',{inputs:[[1,'skip']]});send(guest,'sync',{inputs:[[1,'skip']]});
     const c=g.clues[0];
@@ -184,7 +245,8 @@ test('the room server protects personal code digits and keeps the sequence on ca
     assert.equal(own.code[c.slot],d<=1?g.code[c.slot]:'_');
     assert.equal(partner.code[c.slot],d===0?g.code[c.slot]:'_');
     assert.equal(partner.sequence,'');
-    g.hasKey=true;g.open[core.doors.findIndex(door=>door.label==='Охрана')]=true;
+    use(g,b,core.guardKey,'key');core.act(g,b,'slot3');
+    use(g,b,core.barriers[core.guardGate],'door');
     stand(g,b,core.terminal,'monitor');
     const monitor=send(guest,'sync',{inputs:[[2,'use']]}).game;
     assert.equal(monitor.sequence,g.sequence);

@@ -146,6 +146,19 @@ function hide(g,seen){
   core.act(g,p,'use');assert.equal(p.hidden,index);
   assert.equal(!!m.inspect?.seen,seen);
 }
+test('hiding cuts the beam and a live flash, with no drain or automatic restart on exit',()=>{
+  const g=start(),p=g.players[0];
+  core.act(g,p,'pulse');
+  assert(p.torch&&p.pulseUntil>g.elapsed);
+  const charge=p.energy,cooldown=p.pulseReady;
+  hide(g,false);
+  assert(!p.torch&&p.pulseUntil<=g.elapsed);
+  core.act(g,p,'flash');ticks(g,20);
+  assert.equal(p.torch,false);assert.equal(p.energy,charge);assert.equal(p.pulseReady,cooldown);
+  core.act(g,p,'use');ticks(g,5);
+  assert.equal(p.hidden,-1);assert.equal(p.torch,false);assert.equal(p.energy,charge);
+  core.act(g,p,'flash');assert.equal(p.torch,true);
+});
 test('locker inspection catches an observed entrant or a repeat speaker, never silence alone',()=>{
   for(const count of [0,3])for(const mode of ['seen','silence','quiet','repeat','empty']){
     const g=start(1,2),[p]=g.players,m=g.enemy;

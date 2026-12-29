@@ -54,6 +54,8 @@ output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mo
 .row span:last-child{font-family:var(--mono);font-size:14px;color:#cfddda}
 #hud{font-size:16px;text-shadow:0 1px 3px #000,0 1px 8px #000}
 #reticle{position:absolute;left:50%;top:50%;margin:-2px;border-radius:4px;width:4px;height:4px;background:#fff;box-shadow:0 0 3px #000}
+#reticle.onRim{background:#ffdf91;box-shadow:0 0 6px 1px #ffad2a}
+#reticle.onRim::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid #ffd16d;box-shadow:0 0 4px #000b}
 #objective{position:absolute;left:3vw;top:4.3vh;padding:8px 13px;border-left:3px solid var(--gold);background:linear-gradient(90deg,#030608b8,transparent)}
 #task{font-weight:bold;font-size:clamp(17px,1.55vw,24px)}
 #location{color:#cddfe9;font-size:14px}
@@ -62,11 +64,46 @@ output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mo
 #prompt,#notice,#starter{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);background:#04090cdb;padding:10px 20px;text-align:center;max-width:90vw;width:max-content}
 #notice{bottom:auto;top:16%;font-size:18px;max-width:min(530px,85vw);white-space:pre-line}
 #starter{bottom:4%;font-size:15px;color:#e3e5e4}
+#pigCaption,#pigAction{position:absolute;left:50%;bottom:4.7vh;transform:translateX(-50%);width:max-content;max-width:57vw;text-align:center;padding:.34em .8em;line-height:1.35;background:#030708e3;color:#fff4df;font-size:clamp(16px,1.52vw,25px)}
+#pigAction{font:600 clamp(13px,1.14vw,17px)/1.5 var(--mono);color:var(--gold);white-space:pre-wrap}
+#hud:has(#pigCaption:not([hidden])) #reticle{visibility:hidden}
+@media(max-width:1050px){#pigCaption,#pigAction{bottom:1.2vh;max-width:86vw}#hud:has(#pigCaption:not([hidden]),#pigAction:not([hidden])) #meters{bottom:14vh}}
 #meters{position:absolute;left:3vw;bottom:5vh;font:14px/1.7 var(--mono)}
 meter,progress{display:block;width:148px;height:6px;border:0;accent-color:var(--gold);margin-bottom:7px;background:#50545a}
 progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-value{background:var(--gold)}
 #stamina::-webkit-progress-value{background:#b4e5e2}
 #keyGuide{position:absolute;right:3vw;bottom:5vh;color:#d4dfe3;font:14px/1.6 var(--mono);text-align:right}
+#quick,#inventory{position:absolute;left:50%;transform:translateX(-50%);--size:clamp(35px,min(5vw,7.4vh),62px)}
+#quick{bottom:3.1vh}
+.pockets{display:grid;grid-template-columns:repeat(9,var(--size));gap:4px}
+.slot{display:flex;align-items:center;justify-content:center;position:relative;height:var(--size);background:#040b10a8;border:1px solid #b1c7d130;color:#849097;line-height:1}
+.slot b,.slot em{font:600 clamp(11px,1.55vh,15px)/1 var(--mono)}
+.slot.filled{background:linear-gradient(145deg,#17232be8,#060c10ed);border-color:#ceebf066;color:#e4e6de}
+.slot.filled b{position:absolute;top:7%;left:8%;color:#e2eadf}
+.slot em{position:absolute;right:4%;bottom:4%;color:#fff4d8;background:#080e15c2}
+.slot svg{width:53%;height:53%;filter:drop-shadow(0 1px 2px #000)}
+.slot.director svg,.slot.cell svg{color:#86d3da}
+.slot.med svg,.slot.prop svg{color:#f88976}
+.slot.guard svg,.slot.fuse svg,.slot.cutter svg{color:#ffd27c}
+.slot.pig svg{color:#ffb1b8}
+.slot.equipped{border-color:var(--gold);background:linear-gradient(140deg,#49381ded,#141614f0);box-shadow:inset 0 -3px var(--gold),0 0 13px #d7963317}
+.slot.equipped b,.slot.equipped span,#inventory strong,#quick strong{color:var(--gold)}
+.inHand{font-size:clamp(12px,1.72vh,17px);margin:0 auto 6px;padding:3px 10px;width:max-content;background:#04090cd6;color:#edf0e9}
+#inventory{width:min(650px,90vw);top:50%;transform:translate(-50%,-50%);padding:clamp(12px,2.4vh,24px);z-index:3;background:linear-gradient(130deg,#14212af7,#080e12fc);box-shadow:0 12px 58px #000b;border-top:2px solid var(--gold)}
+#inventory .pockets{grid-template-columns:repeat(3,1fr);gap:7px}
+#inventory .slot{flex-direction:column;gap:6px;min-width:0;height:clamp(52px,13vh,106px);font-size:clamp(12px,1.9vh,17px);text-align:center}
+#inventory svg{height:42%}
+#inventory .slot b{position:absolute;top:9px;left:9px}
+#inventory .slot em{bottom:auto;top:9px;right:9px}
+#inventory header,#inventory footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#inventory header{margin-bottom:1.75vh}
+#inventory header b{font-size:clamp(18px,3.2vh,28px)}
+#inventory header span{font:600 14px var(--mono);color:var(--gold)}
+#inventory footer{margin-top:2vh;font-size:clamp(12px,1.92vh,16px)}
+#hud:has(#inventory:not([hidden])) :is(#prompt,#reticle,#notice){visibility:hidden}
+#hud:has(#quick:not([hidden])) #prompt{bottom:calc(4.5vh + clamp(35px,min(5vw,7.4vh),62px) + 32px)}
+@media(max-width:860px){#quick{bottom:1.5vh;--size:clamp(27px,4.6vw,39px)}.pockets{gap:2px}#meters,#keyGuide{font-size:12px;bottom:2vh}}
+@media(max-width:720px){#hud:has(#quick:not([hidden])) #meters{bottom:15vh;font-size:11px}#meters progress{width:108px}#hud:has(#quick:not([hidden])) #prompt{bottom:calc(1.5vh + 62px);font-size:13px}#inventory .slot{font-size:12px}}
 kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;padding:2px 6px;border-radius:3px}
 #skip{position:fixed;right:4vw;bottom:1.55vh;z-index:5;font:500 clamp(12px,1.9vh,18px) var(--mono);pointer-events:none;color:#f8eaca;text-shadow:0 1px 5px #000}
 #skip progress{width:100%;margin:4px 0 0;height:3px}
@@ -75,7 +112,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 #journal b,#pin b{color:var(--gold)}
 #pin{text-align:center;width:min(410px,90vw);border-top-color:#a2e8d8}
 #pin strong{display:block;color:#9cf2d8;font:600 36px/1.6 var(--mono);letter-spacing:.23em}
-#difficultyHelp,#routeHelp{margin:5px 0 10px;line-height:1.35}
+#difficultyHelp{margin:5px 0 10px;line-height:1.35}
 .formrow input[type=checkbox]{accent-color:var(--gold);width:20px;height:20px}
 #team{max-width:min(445px,42vw);font-size:clamp(12px,1.16vw,16px);font-variant-numeric:tabular-nums}
 .ally{display:flex;align-items:center;justify-content:flex-end;gap:7px;line-height:1.6}
@@ -110,9 +147,11 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="hud" hidden>
 <div id="journal" hidden></div><div id="pin" hidden></div><div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
 <div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
-<div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><span id="cans"></span></div>
-<div id="starter"><kbd>WASD</kbd> ходить　 <kbd>Shift</kbd> бежать　 <kbd>E</kbd> действие　 <kbd>F</kbd> фонарик</div>
-<div id="keyGuide">J　Журнал<br>Esc　Меню</div>
+<div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><span id="actions"></span></div>
+<div id="starter"><kbd>WASD</kbd> ходить　 <kbd>E</kbd> действие　 <kbd>Tab</kbd> инвентарь　 <kbd>1–9</kbd> взять в руку　 <kbd>Q</kbd> бросить</div>
+<div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>
+<div id="pigCaption" aria-live="polite" hidden></div><div id="pigAction" hidden></div>
+<div id="keyGuide"><div id="leanHint" hidden>Alt + A / D　Выглянуть</div>Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
 <div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div></div>

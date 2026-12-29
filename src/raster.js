@@ -187,6 +187,13 @@ function rasterRenderer(surface){
           spec=(.38*sky*beam+.15*cone+.06*pool*scale)*noise;
         }else if(kind===6){
           ambient=.60;cone*=.43;f=1;cool=.03;warm*=.23;
+        }else if(kind>=14){
+          f=1;ambient=.78+(axis===2?.19:axis===3?-.20:0);warm=cool=cone=0;
+        }else if(kind===13){
+          const fill=axis===2?.23:axis===3?-.12:.06;
+          f=1;
+          if(d<.4){ambient=.79+fill;warm=cool=cone=0;}
+          else{ambient+=.2+fill*.45;cone*=.68;}
         }else if(kind===7||kind===10||kind===11){
           f=1;ambient=kind===11?.69:1;warm=0;cool=0;cone=0;
         }else if(kind===8){

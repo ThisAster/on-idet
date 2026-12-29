@@ -23,7 +23,7 @@ function command(key){
   if(!playing())return;
   if(network)queue.push([++inputNumber,key]);
   else core.act(gameState,myself(),key);
-  if(key==='flash')effect(950,140,.074,.25,null,0,'noise');
+  if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
 function predict(g,p,input,dt){
   core.walk(g,p,input,dt);
@@ -48,7 +48,7 @@ function applyReply(net,response){
   Object.assign(net,{last:performance.now(),members:response.members,code:response.code,secret:response.secret,round:response.round});
   myId=response.id;
   net.version=response.version||0;
-  net.settings=response.settings||{d:1,alt:false};
+  net.settings=response.settings||{d:1};
   if(!response.game){
     gameState=null;net.sent=0;lobby();return;
   }

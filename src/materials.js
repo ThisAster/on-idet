@@ -243,6 +243,24 @@ void main(){
   } else if(kind<10.5){
     shade=vec3(1.);
     torchPower=0.;
+  } else if(kind>13.5){
+    vec3 handNormal=mat3(viewMatrix)*n;
+    float fill=max(0.,dot(handNormal,normalize(vec3(.48,.82,.62))));
+    if(kind>14.5)base=texture2D(decal,tex).rgb;
+    shade=vec3(.49,.51,.56)+fill*vec3(.54,.51,.43);
+    spec+=vec3(.39,.37,.31)*pow(fill,23.)*(kind>14.5?.22:1.);
+    torchPower=0.;
+  } else if(kind>12.5){
+    // Soft vinyl with a broad highlight and a slightly translucent edge.
+    vec3 normalView=mat3(viewMatrix)*n;
+    float fill=max(0.,dot(normalView,normalize(vec3(.48,.81,.53))));
+    float rim=pow(1.-sat(dot(n,normalize(v))),3.);
+    float gloss=pow(max(0.,dot(normalView,normalize(vec3(.3,.55,.84)))),29.);
+    float inHand=1.-smoothstep(.31,.67,dist);
+    vec3 soft=vec3(.46,.43,.48)+fill*vec3(.5,.53,.53);
+    shade=mix(shade+vec3(.22,.19,.19)+.10*fill,soft,inHand);
+    spec+=vec3(.9,.83,.8)*(.26*gloss+.07*rim)*(.42+.58*max(inHand,min(1.,torchPower)));
+    torchPower*=.59*(1.-inHand);
   } else if(kind>11.5){
     float sheen=pow(max(0.,dot(mat3(viewMatrix)*n,normalize(vec3(.32,.93,.1)))),15.);
     spec+=vec3(.85,.83,.72)*sheen*(.15+.9*torchPower);
@@ -316,6 +334,38 @@ function bar(parent,start,end,r,color,kind=0,sides=8,r2=r) {
   const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
   g.applyQuaternion(q);
   piece(parent,g,mid.x,mid.y,mid.z,color,kind);
+}
+// Rings are [height, half width, half depth, depth offset, side offset].
+// Use a softly squared cross-section on the pack, rounder on the hood.
+function garment(root,levels,color,segments=12,square=.84,wrinkle=.01,kind=9){
+  const vertices=[];
+  const profile=v=>Math.sign(v)*Math.pow(Math.abs(v),square);
+  const rows=levels.map(([y,w,d,z=0,x=0])=>{
+    const row=[];
+    for(let i=0;i<segments;i++){
+      const angle=2*PI*i/segments;
+      const shift=(rnd()-.5)*wrinkle;
+      row.push([x+(w+shift)*profile(Math.cos(angle)),y+shift*.6,z+(d+shift)*profile(Math.sin(angle))]);
+    }
+    return row;
+  });
+  for(let j=1;j<rows.length;j++){
+    const lo=rows[j-1],hi=rows[j];
+    for(let i=0;i<segments;i++){
+      const k=(i+1)%segments;
+      vertices.push(...lo[i],...hi[i],...hi[k],...hi[k],...lo[k],...lo[i]);
+    }
+  }
+  for(const [row,reverse] of [[rows[0],false],[rows[rows.length-1],true]]){
+    for(let i=1;i<segments-1;i++){
+      if(reverse)vertices.push(...row[0],...row[i+1],...row[i]);
+      else vertices.push(...row[0],...row[i],...row[i+1]);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geo.computeVertexNormals();
+  piece(root,geo,0,0,0,color,kind);
 }
 function part(parent,x,y,z,ry=0) {
   const p=new T.Group();

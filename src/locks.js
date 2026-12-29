@@ -1,8 +1,7 @@
 // Optional locks. Keys and padlocks share enamel colours and room labels.
 const renderLocks=(()=>{
-  let models;
   const steel=0x9ca6a6,iron=0x4d5657,gold=0xd4a551;
-  const enamel=[0x336470,0xb33e29,0xb17628];
+  const enamel=[0x336470,0xb33e29,0xb17628,0xca9e41];
   function ring(o,x,y,z,r,thick,c,rot=[0,0,0]){
     piece(o,new T.TorusGeometry(r,thick,5,12),x,y,z,c,12,rot);
   }
@@ -36,51 +35,88 @@ const renderLocks=(()=>{
     bar(o,[0,.307,-.043],[0,.307,.06],.025,0xe79e42,12);
     panel(board,0,.506,-.042,.41,.09,0,plaque('БОЛТОРЕЗ','#181817','#e8bf66',480,110,85));
   }
-  function padlock(o,i,tag){
-    ring(o,0,.072,0,.058,.013,steel);
-    box(o,0,0,0,.164,.125,.061,enamel[i],12);
-    box(o,0,-.059,0,.166,.017,.065,gold,12);
-    bar(o,[0,-.011,.03],[0,-.011,.035],.023,gold,12,10);
-    box(o,0,-.017,.036,.008,.021,.005,0x151512);
-    if(tag)panel(o,0,.249,-.063,.436,.116,0,tag);
+  function padlock(parent,i){
+    const body=part(parent,0,0,0),bow=part(body,-.066,.054,0);
+    // A sliding U shackle pivots off one post before the body is released.
+    const arch=new T.TorusGeometry(.066,.015,7,18,PI);
+    piece(bow,arch,.066,.074,0,steel,12);
+    for(const x of [0,.132])bar(bow,[x,-.018,0],[x,.074,0],.015,steel,12);
+    box(body,0,0,0,.207,.153,.079,enamel[i],12);
+    box(body,0,-.074,0,.211,.018,.082,gold,12);
+    box(body,0,.072,0,.206,.014,.081,steel,12);
+    for(const s of [-1,1]){
+      bar(body,[0,.008,s*.039],[0,.008,s*.044],.033,gold,12,16);
+      bar(body,[0,.013,s*.044],[0,.013,s*.046],.010,0x151512);
+      box(body,0,-.004,s*.046,.009,.023,.003,0x151512);
+      for(const x of [-.082,.082])bar(body,[x,-.044,s*.039],[x,-.044,s*.042],.006,steel,12);
+    }
+    return {body,bow};
   }
-  function barrier(o,gate,i,tag){
-    if(gate.label){
-      box(o,0,.085,.141,.49,.038,.03,iron,12);
-      for(const s of [-1,1])box(o,s*.223,.069,.105,.05,.11,.08,steel,12);
-      padlock(part(o,0,0,.169),i,tag);
+  function barrier(gate,i){
+    const isDoor=!!gate.label;
+    const paint=i===core.guardGate?3:core.gateTool[i];
+    const root=part(world,gate.x,0,gate.z);
+    const y=core.fallHeight(i);
+    const mount=part(root,0,y,0);
+    if(isDoor){
+      box(mount,0,.109,.143,.54,.041,.046,iron,12);
+      for(const s of [-1,1])box(mount,s*.236,.088,.105,.05,.11,.08,steel,12);
+      box(mount,0,.106,.183,.043,.039,.096,steel,12);
+      panel(mount,0,.309,.106,.491,.134,0,tags[paint]);
     }else{
-      // The chain sags between the handrails at the top of each stairwell.
       const span=gate.w-.34,n=Math.round(span/.08);
       for(let j=0;j<=n;j++){
         const f=j/n;
-        ring(o,(f-.5)*span,.091+.21*(f-.5)**2,0,.049,.011,j%2?steel:iron,[j%2?1.31:0,0,0]);
+        ring(mount,(f-.5)*span,.088+.21*(f-.5)**2,0,.049,.011,j%2?steel:iron,[j%2?1.31:0,0,0]);
       }
-      for(const s of [-1,1])padlock(part(o,0,0,s*.029,s<0?PI:0),i);
     }
+    const {body,bow}=padlock(root,paint);
+    const contact=pool(root,0,.009,.51,.45,.43,.84);
+    return function draw(g,time){
+      const f=g.falls[i];
+      root.visible=(!!f||core.locked(g,i))&&dist(camera.position,gate)<25;
+      if(!root.visible)return;
+      const offset=gate.vertical?camera.position.x-gate.x:camera.position.z-gate.z;
+      const sign=f?.side??(offset<0?-1:1);
+      root.rotation.y=gate.vertical?sign*PI/2:sign<0?PI:0;
+      const age=f?Math.max(0,time-f.at):0;
+      const release=clamp(age/core.releaseTime,0,1);
+      const duration=f?core.fallTime(i,f):1;
+      const dt=age-duration,air=Math.max(0,age-core.releaseTime);
+      const u=clamp(air/(duration-core.releaseTime),0,1);
+      const floor=f?core.groundY(f):0;
+      const rest=floor+.043;
+      const bounce=dt<0?0:dt<.20?4.905*dt*(.20-dt):dt<.30?4.905*(dt-.20)*(.30-dt):0;
+      mount.visible=isDoor?release<1:dt<.14;
+      if(!isDoor){
+        mount.position.y=y-(y-floor-.045)*u*u;
+        mount.scale.y=1-.95*u*u;
+        mount.position.z=.29*u;
+      }
+      bow.position.y=.054+release*.042;
+      bow.rotation.y=-.83*release;
+      const drop=dt<0?y-4.905*air*air:rest+bounce;
+      const z0=isDoor?.208:.052;
+      body.position.set(0,drop,z0+(.51-z0)*u);
+      body.rotation.set(-PI*.5*u*u+bounce*4.5,u*.53,u*1.52+.08*release,'YXZ');
+      contact.visible=u>.69;
+      contact.position.y=floor+.007;
+      contact.scale.setScalar(.78+bounce*5);
+    };
   }
-  function create(){
-    const root=part(world,0,0,0);
-    const tags=core.lockTools.slice(0,2).map((tool,i)=>plaque(tool.room.toUpperCase(),'#ffedc5',i?'#943122':'#2b5254',390,116,85));
-    const tools=core.lockTools.map((tool,i)=>{
-      const o=part(root,tool.x,tool.y,tool.z,i===2?0:PI-.47);
-      if(i===2)cutter(o);else key(o,i,tags[i]);
-      return o;
-    });
-    const gates=core.lockGates.map((gate,n)=>{
-      const angle=gate.vertical?(gate.x<20?-PI/2:PI/2):0;
-      const o=part(root,gate.x,gate.label?1.05:.898,gate.z,angle),i=core.gateTool[n];
-      barrier(o,gate,i,tags[i]);
-      return o;
-    });
-    bake();
-    return {root,tools,gates};
-  }
-  return function renderLocks(g){
-    if(!g.locks){if(models)models.root.visible=false;return;}
-    models??=create();
-    models.root.visible=true;
-    models.tools.forEach((o,i)=>o.visible=!g.locks.tools[i]&&dist(camera.position,o.position)<18);
-    models.gates.forEach((o,i)=>o.visible=!g.locks.open[i]&&dist(camera.position,o.position)<25);
+  const tags=['АРХИВ','МЕДПУНКТ','ПОДВАЛ','ОХРАНА'].map((name,i)=>
+    plaque(name,'#ffedc5',['#2b5254','#943122','#785527','#775621'][i],440,116,85));
+  const rack=part(world,0,0,0);
+  const tools=core.lockTools.map((tool,i)=>{
+    const o=part(rack,tool.x,tool.y,tool.z,i===2?0:PI-.47);
+    if(i===2)cutter(o);else key(o,i,tags[i]);
+    carryProps[tool.kind]=o;
+    return o;
+  });
+  const gates=core.barriers.map(barrier);
+  return function renderLocks(g,time){
+    rack.visible=!!g.locks;
+    if(g.locks)tools.forEach((o,i)=>o.visible=!g.locks.tools[i]&&dist(camera.position,o.position)<18);
+    for(const draw of gates)draw(g,time);
   };
 })();

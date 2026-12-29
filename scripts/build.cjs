@@ -4,13 +4,13 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const text = name => fs.readFileSync(path.join(root, name), 'utf8');
 const media = name => fs.readFileSync(path.join(root, 'assets', name), 'base64');
-const audio = ['amb', 'door', 'breath', 'laugh', 'scare', 'whisper','father','call'];
+const audio = ['amb', 'door', 'breath', 'laugh', 'scare', 'whisper','father','call','pig-line'];
 const clips = Object.fromEntries(audio.map(name => [name, media('sounds/' + name + '.mp3')]));
 const faces = Array.from({length: 7}, (_, i) =>
   'data:image/jpeg;base64,' + media('faces/' + (i + 1) + '.jpg'));
 const portraits = ['01-stare','02-grin','03-signal','04-scream'].map(name =>
   'data:image/webp;base64,' + media('portraits/' + name + '.webp'));
-const modules = ['core', 'raster', 'materials', 'school', 'figures', 'items', 'locks', 'sound', 'ui', 'transport', 'net', 'voice', 'cinema', 'main'];
+const modules = ['core', 'raster', 'materials', 'school', 'figures', 'items', 'basketball', 'finds', 'locks', 'sound', 'ui', 'transport', 'net', 'voice', 'cinema', 'pig', 'inventory', 'main'];
 const source = modules.map(name => text('src/' + name + '.js')).join('\n')
   .replace('INCLUDE_PORTRAITS', () => JSON.stringify(portraits))
   .replace('INCLUDE_CLIPS', () => JSON.stringify(clips))

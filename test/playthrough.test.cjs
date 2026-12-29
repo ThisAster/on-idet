@@ -4,11 +4,11 @@ const players=[{name:'a',id:1,color:0},{name:'b',id:2,color:1}];
 const {dist,path,walk,act,prompt,step,overlap}=core;
 let g,p;
 function walkTo(point,running=true){
-  const route=path(p,point);
+  const route=path(p,point,g);
   if(!route.length&&dist(p,point)>1)throw Error('no path to '+JSON.stringify(point));
   for(const wp of route){
     let attempts=0;
-    while(dist(p,wp)>.095 && !g.end){
+    while(dist(p,wp)>.02 && !g.end){
       const angle=Math.atan2(p.x-wp.x,p.z-wp.z);
       const touch=core.doors.findIndex((d,i)=>!g.open[i]&&dist(p,d)<1.64);
       if(touch>=0){
@@ -31,12 +31,20 @@ function useAt(o,kind){
   assert.equal(a?.kind,kind,JSON.stringify([p,a,o]));
   act(g,p,'use');
 }
+function mission(){
+  return require('../scripts/mission-check.cjs')(core,g,p,(point,kind,approach)=>{
+    walkTo(approach);useAt(point,kind);
+  });
+}
 let win=0,loss=0;
 for(let i=0;i<32;i++){
   let seed=i+1;
   g=core.start(players.slice(0,1),()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296});p=g.players[0];
   // Isolate map reachability from the AI; hunt/capture have dedicated tests.
   g.enemy.rest=1000;
+  const tasks=mission();
+  tasks.security();
+  if(i%2===0)tasks.clues();
   const order=[4,3,2,0,1];
   for(const j of order){
     const o=g.items[j];
@@ -47,7 +55,8 @@ for(let i=0;i<32;i++){
     if(g.end)break;
   }
   if(!g.end){
-    walkTo({x:-26,z:15.68});useAt(core.control,'panel');
+    if(i%2!==0)tasks.clues();
+    tasks.power();
     walkTo({x:0,z:16.68});useAt(core.exit,'exit');
   }
   if(g.end==='won')win++;else if(g.end==='lost')loss++;else throw Error('unfinished');
@@ -55,7 +64,7 @@ for(let i=0;i<32;i++){
 assert.equal(win,32);
 console.log({win,loss});
 g=core.start(players);p=g.players[0];
-g.enemy.rest=1000;
+g.enemy.rest=1000;mission().security();
 walkTo({x:-13.5,z:13.9});useAt(core.terminal,'monitor');assert.equal(p.cam,0);
 act(g,p,'next');assert.equal(p.cam,1);act(g,p,'use');assert.equal(p.cam,-1);
 walkTo({x:-18.75,z:11.87});useAt(core.lockers[4],'hide');assert(p.hidden>=0);

@@ -91,6 +91,60 @@ function bang(at){
   effect(1800,120,.43,.65,at,.01,'noise');
   effect(872,442,.33,.13,at,.065);
 }
+// Hard tile, then the lighter bounces of a steel body and its loose shackle.
+// The two secondary contacts match the flight intervals in renderLocks.
+function steelOnTile(rate,chain){
+  const samples=new Float32Array(Math.ceil(.76*rate));
+  let seed=127;
+  const rand=()=>((seed=Math.imul(seed,16807)>>>0)/2147483648-1);
+  // Excite the case and the shackle separately. Their non-harmonic resonances
+  // have different decay times, and the contact point moves with each bounce.
+  const metal=[[217,.014,.15],[454,.021,.12],[911,.031,.11],[1548,.052,.13],
+    [2147,.024,.10],[3395,.04,.074],[4273,.021,.059],[5732,.018,.036]];
+  const bow=[[1246,.012,.09],[2687,.038,.12],[3938,.074,.095],[6010,.023,.04]];
+  function contact(t,strength,modes,scale){
+    const first=Math.floor(t*rate);
+    let low=0;
+    for(let i=0;i<.049*rate;i++){
+      const n=rand();
+      low+=.35*(n-low);
+      samples[first+i]+=strength*((n-low)*.72+low*.57)*Math.exp(-i/(rate*.0061));
+    }
+    for(const [hz,decay,amp] of modes){
+      const angle=2*Math.PI*hz*scale/rate,damp=Math.exp(-1/(rate*decay));
+      let v=amp*strength*(1+.4*rand());
+      for(let j=first;j<samples.length&&v>.00008;j++,v*=damp)samples[j]+=v*Math.sin((j-first)*angle);
+    }
+  }
+  const pitch=chain?.82:1;
+  for(const [t,gain] of [[0,1],[.2,.46],[.30,.25]]){
+    contact(t,gain,metal,pitch);
+    contact(t+.009+.005*rand(),.59*gain,bow,1);
+    contact(t+.036+.009*rand(),.28*gain,metal,pitch*.991);
+  }
+  if(chain)for(let i=0;i<9;i++)contact(.013+i*.023,.32-i*.021,bow,.83+.14*rand());
+  // Early hard reflections in the corridor.
+  for(let i=0;i<samples.length;i++){
+    for(const ms of [19,47,83]){
+      const j=i-Math.round(ms*.001*rate);
+      if(j>=0)samples[i]+=samples[j]*.145;
+    }
+    samples[i]=Math.tanh(samples[i]*1.37);
+  }
+  return samples;
+}
+const impacts=new Map();
+function lockImpact(at,chain){
+  if(dist(camera.position,at)>55)return;
+  if(!impacts.has(chain)){
+    const data=steelOnTile(ctx.sampleRate,chain);
+    const clip=ctx.createBuffer(1,data.length,ctx.sampleRate);
+    clip.copyToChannel(data,0);impacts.set(chain,clip);
+  }
+  const source=ctx.createBufferSource();
+  source.buffer=impacts.get(chain);
+  connectSound(source,.95,at);source.start();
+}
 function ring(){
   for(let j=0;j<14;j++)for(const f of [836,1296,2353]){
     effect(f,f*.991,.51,.099,null,j*.065);
@@ -99,6 +153,64 @@ function ring(){
 function foot(at,strength){
   effect(117,45,.24,.31*strength,at);
   effect(1340,129,.22,.38*strength,at,.017,'noise');
+}
+// Isolate the little rubbery chirp between the latch and the slam. Each
+// press slows the reed as the air runs out. Stop before the door impact.
+const pigPresses=[[.867,.84,.35,.47],[.874,1.09,.55,.305],[.845,.84,.38,.50]];
+function squeak(at,index){
+  if(!samples.door||at&&dist(camera.position,at)>22)return;
+  const [offset,rate,end,length]=pigPresses[index];
+  const source=ctx.createBufferSource(),now=ctx.currentTime;
+  source.buffer=samples.door;
+  const level=connectSound(source,at?1.34:1.75,at).gain;
+  const peak=level.value;
+  source.playbackRate.setValueAtTime(rate,now);
+  source.playbackRate.linearRampToValueAtTime(end,now+length);
+  level.setValueAtTime(0,now);
+  level.linearRampToValueAtTime(peak,now+.011);
+  level.setValueAtTime(peak,now+length-.061);
+  level.linearRampToValueAtTime(0,now+length);
+  source.start(now,offset);
+  source.stop(now+length);
+}
+// Three stages of a cistern flush. Reuse one mono buffer for all four stalls.
+let flushBuffer;
+function waterRush(rate){
+  const data=new Float32Array(Math.ceil(3.84*rate));
+  let low=0,mid=0,foam=0,rumble=0;
+  for(let i=0;i<data.length;i++){
+    const t=i/rate,x=Math.random()*2-1;
+    const drain=clamp((t-1.42)/.92,0,1);
+    const roar=Math.min(1,t*3.4)*(1-drain)*(.91+.06*Math.sin(16*t)+.06*Math.sin(37*t));
+    const fill=Math.min(1,t*.87,Math.max(0,3.8-t));
+    low+=(x-low)*Math.min(.95,2900/rate);
+    rumble+=(low-rumble)*Math.min(.95,1350/rate);
+    mid+=(x-mid)*Math.min(.95,(9000-4500*drain)/rate);
+    foam+=(x-foam)*Math.min(.98,31000/rate);
+    data[i]=roar*(rumble*1.52+low*.78+mid*.28)+fill*(foam-mid)*.091;
+  }
+  // Air bubbles burst more slowly as the trap empties.
+  for(let i=0;i<55;i++){
+    const t=i/55,start=Math.floor((.18+2.67*t+Math.random()*.056)*rate);
+    const hz=95+Math.random()*240*(1-t)+570*Math.max(0,t-.86);
+    for(let j=0;j<.16*rate;j++){
+      const u=j/rate;
+      data[start+j]+=(.025+.21*t*t)*Math.sin(2*Math.PI*hz*(u+6*u*u))*Math.exp(-u*30);
+    }
+  }
+  return data;
+}
+function flushSound(at){
+  if(dist(camera.position,at)>42)return;
+  if(!flushBuffer){
+    const data=waterRush(ctx.sampleRate);
+    flushBuffer=ctx.createBuffer(1,data.length,ctx.sampleRate);
+    flushBuffer.copyToChannel(data,0);
+  }
+  const source=ctx.createBufferSource();
+  source.buffer=flushBuffer;
+  connectSound(source,.72,at);
+  source.start(ctx.currentTime+.085);
 }
 // Mechanical sounds use the event's position. A power cut also has a
 // non-positional component so it reaches both buildings at the same time.
@@ -111,6 +223,61 @@ function playEventSound(e,me,g){
     effect(1216,750,.07,.111,at,delay+.04);
   };
   switch(e.type){
+    case 'flush':snap();flushSound(e);break;
+    case 'stall':
+      snap();effect(e.value?338:211,e.value?174:462,.42,.078,e,.067,'triangle');
+      noise(800,94,.22,.38,.32);effect(143,61,.19,.24,e,.336);
+      break;
+    case 'push':
+      noise(1315,231,.26,.4);effect(102,57,.22,.35,at);
+      effect(376,135,.19,.095,at,.13,'triangle');noise(2440,305,.27,.25,.32);
+      break;
+    case 'bounce':{
+      const {kind,strength:s}=e.value;
+      if(kind==='rim'){
+        for(const hz of [471,826,1226])effect(hz,hz*.97,.32,.16*s,e);
+        effect(3900,600,.08,.28*s,e,0,'noise');
+      }else{
+        // A short leather slap, hollow thump and the gym's first reflection.
+        const low=kind==='board'?134:93;
+        effect(1740,135,.071,.48*s,e,0,'noise');
+        effect(low*1.56,low*.76,.147,.67*s,e);
+        effect(low*2.15,low*1.82,.094,.17*s,e);
+        effect(low,low*.72,.16,.12*s,e,.063);
+      }
+      break;
+    }
+    case 'basket':
+      effect(4970,543,.24,.31,e,0,'noise');
+      effect(2640,260,.18,.23,e,.067,'noise');
+      break;
+    case 'unlatch':snap();break;
+    case 'lockImpact':lockImpact(e,!core.barriers[e.value].label);break;
+    case 'drop':
+      if(e.value==='pig'||e.value==='photo')noise(1500,130,.18,.135);
+      else if(e.value==='cutter')lockImpact(e,true);
+      else if(e.value==='duck'){
+        noise(750,200,.22,.26);effect(844,331,.39,.2,at,.012,'triangle');
+        effect(1230,711,.21,.076,at,.021);effect(633,476,.18,.11,at,.16,'triangle');
+      }else if(e.value==='slipper'){
+        noise(2200,288,.16,.52);effect(134,58,.15,.46,at);
+      }else if(e.value==='clock'){
+        noise(1212,111,.21,.34);
+        for(let i=0;i<6;i++)effect(1696,1684,.34,.154,at,.07+i*.085);
+      }else if(e.value==='mug'){
+        for(const f of [693,1579,2241])effect(f,f*.991,.71,.18,at);
+        noise(3011,408,.12,.43);
+      }else if(e.value==='phone'){
+        noise(1700,220,.15,.45);effect(153,92,.18,.35,at);
+        for(const t of [.09,.26])effect(1433,1425,.26,.116,at,t);
+      }
+      else{
+        const f=e.value==='tape'?528:e.value==='cell'?400:1837;
+        noise(4700,360,.11,.21);
+        effect(f,f*.97,.18,.12,at);effect(f*1.72,f*1.7,.16,.076,at,.057);
+      }
+      break;
+    case 'squeak':squeak(at,e.value);break;
     case 'out':
       effect(203,30,1.23,.166,null,0,'triangle');
       effect(1350,87,.66,.28,null,0,'noise');

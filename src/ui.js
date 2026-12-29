@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const screenEl=$('screen'),panelEl=$('panel');
-const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,alt:false,locks:false};
+const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
 const keys=new Set();
@@ -12,6 +12,8 @@ let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
 let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
 function resetOverlays(){
+  if(typeof pigToy!=='undefined')pigToy.stop();
+  if(typeof inventoryView!=='undefined')inventoryView.reset();
   $('skip').hidden=$('journal').hidden=$('pin').hidden=true;
   pin=null;skipHold=0;
   if(typeof clearCinema==='function')clearCinema();
@@ -47,7 +49,9 @@ function apply(){
   if(master)master.gain.setTargetAtTime(options.volume/100,ctx.currentTime,.015);
   save();resize();
 }
-function showNotice(message,duration=3.1){
+let noticeItem=null;
+function showNotice(message,duration=3.1,item=null){
+  noticeItem=item;
   $('notice').textContent=message;
   $('notice').hidden=false;noteTimer=performance.now()+duration*1000;
 }
@@ -81,29 +85,26 @@ function rulesForm(settings,canEdit=true){
   return '<label class="formrow">Сложность<select id="difficulty"'+disabled+'>'+
     core.levels.map((o,i)=>'<option value="'+i+'"'+(settings.d===i?' selected':'')+'>'+o.title+'</option>').join('')+
     '</select></label><div class="foot" id="difficultyHelp"></div>'+
-    '<label class="formrow">Маршрут<select id="route"'+disabled+'><option value="0">Предохранители</option>'+
-    '<option value="1"'+(settings.alt?' selected':'')+'>Код и рубильники</option></select></label><div class="foot" id="routeHelp"></div>'+
+    '<p class="foot">Собери пять предохранителей и четыре цифры кода. Открой комнату охраны и запомни порядок тумблеров на мониторе. Восстанови питание в щитовой и беги к выходу.</p>'+
     '<label class="formrow">Замки и болторез<input type="checkbox" id="locks"'+disabled+(settings.locks?' checked':'')+'></label>';
 }
 function setRules(){
   const update=changed=>{
-    const d=+$('difficulty').value,alt=$('route').value==='1',locks=$('locks').checked;
+    const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
     $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'');
-    $('routeHelp').textContent=alt?'Найди ключ от охраны, 3 предохранителя и 4 цифры. На мониторе есть порядок тумблеров.':
-      'Обыщи ящики, собери 5 предохранителей и включи рубильник в щитовой. Выход в вестибюле.';
     if(!changed)return;
-    if(network)network.pendingSettings={d,alt,locks};
-    else {Object.assign(options,{d,alt,locks});save();}
+    if(network)network.pendingSettings={d,locks};
+    else {Object.assign(options,{d,locks});save();}
   };
-  $('locks').onchange=$('route').onchange=$('difficulty').onchange=()=>update(true);
+  $('locks').onchange=$('difficulty').onchange=()=>update(true);
   update(false);
 }
 function howTo(){
   display('story',tag('23:47　 /　 Ночная смена')+
     '<h2>За мной приехали</h2>'+rulesForm(options)+
-    '<p class="foot">Слушай шаги. Если Равиль видел, как ты спрятался в шкафу, он откроет дверцу. Брось банку на Q, чтобы отвлечь его.</p>'+
+    '<p class="foot">Удерживай Tab для инвентаря. Выбери предмет цифрой, нажми E у замка или X, чтобы выбросить предмет. Равиль слышит звон металла.</p>'+
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
   setRules();
 }
@@ -120,7 +121,11 @@ function settings(){
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
-    '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить банку · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
+    '<p class="foot">Tab — удерживать для инвентаря · 1–9 — достать или убрать · 0 — освободить руку · X — положить рядом · E — подобрать или применить у двери. В запас помещаются два комплекта батареек.</p>'+
+    '<p class="foot">E — поднять находку, открыть кабинку или смыть воду. Клавиша 8 перебирает находки, ЛКМ бросает выбранную. Шум отвлекает Равиля до начала погони.</p>'+
+    '<p class="foot">У стены или дверного проёма зажми Alt или колёсико мыши и нажми A / D. Выглянув, ты тоже можешь попасться на глаза Равилю. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
+    '<p class="foot">Мяч в спортзале · E — взять или поймать · ЛКМ или R — бросить · T — убрать или достать. Золотой прицел помогает попасть в кольцо. Равиль слышит отскоки.</p>'+
+    '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить предмет из руки · Z — толкнуть напарника · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
     '<div class="inline">'+button('back','Готово',true)+fullscreenButton()+'</div>');
   $('quality').value=options.quality;
   $('flicker').onchange=e=>{options.flicker=e.target.checked;save();};
@@ -143,7 +148,7 @@ function online(){
     '<label class="formrow">Никнейм<input id="name" type="text" maxlength="16" placeholder="Игрок"></label>'+
     '<label class="formrow">Рюкзак<select id="color">'+['Жёлтый','Красный','Зелёный','Синий','Фиолетовый'].map((v,i)=>'<option value="'+i+'">'+core.symbols[i]+'　'+v+'</option>').join('')+'</select></label>'+
     '<div class="inline">'+button('create','Создать комнату',true)+'</div><div class="inline"><input id="code" type="text" maxlength="6" placeholder="Код комнаты">'+button('join','Войти')+'</div>'+
-    '<p class="foot">Ведущий выбирает маршрут и сложность. Пока идёт отсчёт, подойди к раненому и нажми E.</p>'+button('main','Назад'));
+    '<p class="foot">Ведущий выбирает сложность и дополнительные замки. Пока идёт отсчёт, подойди к раненому и нажми E.</p>'+button('main','Назад'));
   $('name').value=options.name;$('color').value=options.color;
   $('code').value=location.hash.slice(1,7).toUpperCase();
 }
@@ -177,6 +182,7 @@ function finishScreen(){
   const host=network?.members[0].id===myId;
   display('result',tag('Звонок окончен　 /　 '+timeText(g.elapsed))+'<h2>'+title+'</h2><p>'+story+'</p>'+
     '<div class="row">Предохранители <span>'+g.count+' из '+g.needed+'</span></div>'+
+    '<div class="row">Цифры кода <span>'+g.found.length+' из '+g.clues.length+'</span></div>'+
     '<div class="row">Спаслись <span>'+escaped+' из '+g.players.length+'</span></div>'+
     '<div class="row">Прочитано записок <span>'+myself().read.length+' из '+core.notes.length+'</span></div>'+
     '<div class="row">Фотографии <span>'+g.photos.length+' из 7</span></div>'+
@@ -191,7 +197,7 @@ function startPlaying(){
   keys.clear();
   if(!firstFrame){
     firstFrame=performance.now();
-    showNotice(gameState.alt?'Двери заперты. Найди ключ от охраны. Удерживай J для журнала.':'Двери заперты. Найди пять предохранителей.',5.7);
+    showNotice('Двери заперты. Ищи ключ от охраны, предохранители и цифры кода. Удерживай J для журнала.',5.7);
   }
 }
 function mousePrompt(failed=false){
@@ -221,6 +227,7 @@ function resume(fromServer=false){
   }catch{mouseFailed();}
 }
 function enter(g){
+  if(typeof pigToy!=='undefined')pigToy.reset();
   gameState=g;lastEvent=0;watch=0;hiddenUI=false;queue=[];inputNumber=0;
   deadAt=0;noteTimer=0;nextScare=14;illusion=null;blackout=0;cameraShock=false;resetMix();
   firstFrame=0;walking=bob=0;
@@ -234,7 +241,7 @@ function enter(g){
 }
 function startSolo(){
   myId=1;
-  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}],Math.random,{d:options.d,alt:options.alt,locks:options.locks,intro:true}));
+  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}],Math.random,{d:options.d,locks:options.locks,intro:true}));
 }
 async function fullscreen(){
   try{

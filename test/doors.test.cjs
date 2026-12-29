@@ -15,7 +15,11 @@ for(const [i,d] of core.doors.entries())for(const dir of [-1,1]){
   assert.equal(core.prompt(g,p)?.index,i,d.label+' approach '+dir);
   assert.equal(core.prompt(g,p)?.kind,'door');
   assert(core.blocked(p,q,g));
+  if(d===core.barriers[core.guardGate]){
+    p.inventory.push({kind:'guard'});core.act(g,p,'slot3');
+  }
   core.act(g,p,'use');assert(g.open[i],d.label);
+  if(d===core.barriers[core.guardGate])core.step(g,core.releaseTime);
   near(core.doorAngle(g,i),0);
   assert(core.blocked(p,q,g));
   core.step(g,.24);
@@ -46,10 +50,12 @@ for(const [i,b] of core.lockers.entries()){
   for(const a of g.players){a.x=b.x;a.z=b.z+b.front*1.04;a.yaw=yaw(a,b);}
   core.act(g,p,'use');assert.equal(p.hidden,i,'cannot enter locker '+i);
   core.act(g,q,'use');assert.equal(q.hidden,-1);
+  assert.equal(p.torch,false);assert.equal(q.torch,true,'occupied locker should not switch off the other flashlight');
   const old=JSON.stringify(p);
   core.walk(g,p,[1,1,.25,.8,1,0],.05);
   assert.equal(JSON.stringify(p),old);
   core.act(g,p,'use');assert.equal(p.hidden,-1);
+  assert.equal(p.torch,false);
 }
 console.log('All',core.lockers.length,'lockers: entry, single occupant, motion lock, exit');
 const {roomRequest,createRoom}=require('../src/rooms.cjs');
@@ -70,6 +76,14 @@ for(const ms of [80,170,290,630]){
  near(core.doorAngle(a.game,i),core.doorAngle(b.game,i));assert.equal(a.game.events.filter(e=>e.type==='door').length,1);
 }
 console.log('Co-op host/guest agree on door motion; duplicate inputs ignored');
+const locker=core.lockers[4],guestPlayer=restored.game.players[1];
+Object.assign(guestPlayer,{x:locker.x,z:locker.z+locker.front*1.04});
+guestPlayer.yaw=yaw(guestPlayer,locker);
+roomRequest(restored,{kind:'sync',secret:guest.secret,round:1,inputs:[[2,'use'],[3,'flash']]},time+680);
+const hidden=roomRequest(restored,{kind:'sync',secret:host.secret,round:1},time+690).game.players[1];
+assert.equal(hidden.hidden,4);assert.equal(hidden.torch,false);
+roomRequest(restored,{kind:'sync',secret:guest.secret,round:1,inputs:[[4,'use']]},time+710);
+assert.equal(guestPlayer.hidden,-1);assert.equal(guestPlayer.torch,false);
 const g=core.start(members.slice(0,1));g.count=5;g.power=true;
 set(g.enemy,d,0,-1.4);set(g.players[0],d,0,2);
 for(let f=0;f<80&&!g.open[i];f++)core.step(g,.025);
