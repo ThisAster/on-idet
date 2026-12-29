@@ -67,35 +67,47 @@ test('Four stalls stop movement and sight, open, close from inside, flush once a
     assert((p.x-s.x)*s.side>.7);
   }
 });
-test('All 12 finds are reachable and unique. Slot 8 cycles through the whole stack',()=>{
-  const [g,p,q]=start();
-  assert.equal(p.inventory.length,0);
-  assert.equal(new Set(core.finds.map(o=>o.type)).size,6);
-  for(const [i,o] of core.finds.entries()){
-    assert(o.y>0?core.props.some(a=>core.inside(o,a)&&a.top===o.y):!core.overlap(o,.13));
-    use(g,p,o,'find',i);
-    assert.equal(p.inventory.at(-1).id,i);
-    assert.notEqual(core.prompt(g,p)?.kind,'find');
-    assert.equal(p.equipped,'prop');
-  }
+test('All 12 finds can be selected, thrown and exchanged in batches of three',()=>{
   const ids=new Set();
-  for(let i=0;i<core.finds.length;i++){
-    ids.add(p.inventory.findLast(o=>o.kind==='prop').id);core.act(g,p,'slot8');
+  assert.equal(new Set(core.finds.map(o=>o.type)).size,6);
+  for(let offset=0;offset<core.finds.length;offset+=3){
+    const [g,p,q]=start();
+    assert.equal(p.inventory.length,0);
+    for(let i=offset;i<offset+3;i++){
+      const o=core.finds[i];
+      assert(o.y>0?core.props.some(a=>core.inside(o,a)&&a.top===o.y):!core.overlap(o,.13));
+      use(g,p,o,'find',i);
+      assert.equal(p.inventory.at(-1).id,i);
+      assert.notEqual(core.prompt(g,p)?.kind,'find');
+      assert.equal(p.equipped,'prop');
+    }
+    const fourth=(offset+3)%core.finds.length;
+    use(g,p,core.finds[fourth],'find',fourth);
+    assert(!g.picked[fourth]);assert.equal(p.inventory.length,3);
+    core.act(g,p,'nextFind');assert.equal(p.inventory.at(-1).id,offset);
+    core.act(g,p,'prevFind');assert.equal(p.inventory.at(-1).id,offset+2);
+    core.act(g,p,'find'+(offset+1));
+    core.act(g,p,'slot0');core.act(g,p,'throw');assert(!g.drops.length);
+    core.act(g,p,'find'+fourth);assert.equal(p.equipped,null);
+    core.act(g,p,'slot8');core.act(g,p,'slot8');
+    assert.equal(p.inventory.at(-1).id,offset+1);
+    for(let i=0;i<3;i++){
+      const id=p.inventory.at(-1).id;
+      Object.assign(p,{x:0,z:13,yaw:0,pitch:-.12});
+      core.act(g,p,'throw');assert(g.drops[0].air);wait(g,1.81);
+      assert(!g.drops[0].air);assert(g.drops[0].z<10);
+      use(g,q,g.drops[0],'pickup');
+      assert.equal(q.inventory.at(-1).id,id);assert(!g.drops.length);ids.add(id);
+    }
+    assert.equal(q.inventory.length,3);assert(!p.inventory.length);
+    use(g,p,core.finds[fourth],'find',fourth);
+    Object.assign(p,{x:0,z:13,yaw:0,pitch:-.9});
+    core.act(g,p,'drop');wait(g,.5);use(g,q,g.drops[0],'pickup');
+    assert.equal(q.inventory.length,3);assert.equal(g.drops[0].item.id,fourth);
   }
-  assert.equal(ids.size,core.finds.length);
-  core.act(g,p,'slot0');core.act(g,p,'throw');assert(!g.drops.length);
-  core.act(g,p,'slot8');
-  Object.assign(p,{x:0,z:13,yaw:0,pitch:-.12});
-  for(let i=0;i<core.finds.length;i++){
-    const id=p.inventory.at(-1).id;
-    core.act(g,p,'throw');assert(g.drops[0].air);wait(g,1.81);
-    assert(!g.drops[0].air);assert(g.drops[0].z<10);
-    use(g,q,g.drops[0],'pickup');
-    assert.equal(q.inventory.at(-1).id,id);assert(!g.drops.length);
-    Object.assign(p,{x:0,z:13,yaw:0,pitch:-.12});
-  }
-  assert.equal(q.inventory.length,core.finds.length);
-  assert(!p.inventory.length);
+  assert.equal(ids.size,12);
+  assert.deepEqual(core.finds.slice(0,6).map((_,id)=>core.noiseLevel({kind:'prop',id})),[3,1,2,4,3,3]);
+  assert.equal(core.noiseLevel({kind:'prop',id:7}),2);
 });
 test('A throw attracts a patrolling enemy at landing, never changes a chase or leaves a delayed lure',()=>{
   for(const mode of ['patrol','chase','lostSight','late','final']){

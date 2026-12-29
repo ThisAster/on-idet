@@ -89,21 +89,88 @@ progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-val
 .slot.equipped{border-color:var(--gold);background:linear-gradient(140deg,#49381ded,#141614f0);box-shadow:inset 0 -3px var(--gold),0 0 13px #d7963317}
 .slot.equipped b,.slot.equipped span,#inventory strong,#quick strong{color:var(--gold)}
 .inHand{font-size:clamp(12px,1.72vh,17px);margin:0 auto 6px;padding:3px 10px;width:max-content;background:#04090cd6;color:#edf0e9}
-#inventory{width:min(650px,90vw);top:50%;transform:translate(-50%,-50%);padding:clamp(12px,2.4vh,24px);z-index:3;background:linear-gradient(130deg,#14212af7,#080e12fc);box-shadow:0 12px 58px #000b;border-top:2px solid var(--gold)}
-#inventory .pockets{grid-template-columns:repeat(3,1fr);gap:7px}
-#inventory .slot{flex-direction:column;gap:6px;min-width:0;height:clamp(52px,13vh,106px);font-size:clamp(12px,1.9vh,17px);text-align:center}
-#inventory svg{height:42%}
-#inventory .slot b{position:absolute;top:9px;left:9px}
-#inventory .slot em{bottom:auto;top:9px;right:9px}
-#inventory header,#inventory footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#inventory header{margin-bottom:1.75vh}
-#inventory header b{font-size:clamp(18px,3.2vh,28px)}
-#inventory header span{font:600 14px var(--mono);color:var(--gold)}
-#inventory footer{margin-top:2vh;font-size:clamp(12px,1.92vh,16px)}
-#hud:has(#inventory:not([hidden])) :is(#prompt,#reticle,#notice){visibility:hidden}
+#bagLabel{color:#c6d6d8}
+#bagLabel.full,#inventory .load.full{color:var(--gold)}
+#inventory{width:min(810px,94vw);top:50%;transform:translate(-50%,-50%);padding:clamp(12px,3.2vh,29px) clamp(14px,2.4vw,36px) clamp(10px,2.7vh,25px);z-index:3;background:linear-gradient(130deg,#14212afb,#080e12fc);box-shadow:0 12px 58px 25px #0009;border-top:2px solid var(--gold);font-size:clamp(12px,1.94vh,16px)}
+#inventory header,#inventory footer,.load,.pips,.bagGroup,.packSlot,.findSlot,.loudness{display:flex;align-items:center}
+#inventory header{gap:12px}
+#inventory header b{font-size:clamp(20px,3.5vh,30px)}
+#inventory header svg{height:1.75em;color:var(--gold)}
+.load{margin-left:auto;font:600 .94em var(--mono);gap:14px}
+.pips{gap:4px}
+.pips i{width:clamp(11px,1.8vw,22px);height:.78em;background:#38454a;transform:skew(-14deg)}
+.pips .used{background:#ffda87}
+.pips .extra{border:1px solid #85d8d1}
+.pips .extra.used{background:#85d8d1}
+.bagGroup{justify-content:space-between;margin:clamp(11px,2.65vh,24px) 0 clamp(5px,1.05vh,10px);font-weight:bold;letter-spacing:.02em}
+.bagGroup span{font-size:.87em;color:#adbfc5;font-weight:normal;letter-spacing:normal}
+.bagGrid{display:grid;gap:clamp(4px,.75vw,10px)}
+.gear{grid-template-columns:repeat(4,1fr)}
+.distractions{grid-template-columns:repeat(3,1fr)}
+.mission{grid-template-columns:repeat(6,1fr)}
+.packSlot,.findSlot{position:relative;min-width:0;background:#03090d88;border:1px solid #acbfcb2e;line-height:1.15;height:clamp(63px,11.9vh,104px);font-size:.91em}
+.packSlot{flex-direction:column;justify-content:center;gap:.45em;color:#869398;text-align:center;padding:0 3px}
+.packSlot svg{height:40%;opacity:.42}
+.packSlot b,.packSlot em,.findSlot>b{position:absolute;top:8%;font:600 .96em var(--mono)}
+.packSlot em{right:7%}
+.packSlot b{left:7%}
+.findSlot>b{right:5%;color:var(--gold)}
+.packSlot.filled,.findSlot{color:#f3f1e7;background:linear-gradient(130deg,#21333d,#121d25);border-color:#9bbdc143}
+.packSlot.filled svg{opacity:1;color:#9ededf}
+.packSlot.cutter.filled svg,.packSlot.fuse.filled svg,.packSlot.guard.filled svg,.packSlot.ball.filled svg{color:#ffd27c}
+.packSlot.pig.filled svg,.packSlot.med.filled svg{color:#ffb1b8}
+.findSlot{gap:6%;padding:0 6%;font-size:.96em}
+.findSlot svg{flex:none;width:20%;color:#e7dfc8}
+.findSlot>div{max-width:67%}
+.findSlot.empty{justify-content:center;background:#03090d55;border:1px dashed #acbfcb41;color:#8b9a9d;font-size:.88em}
+#inventory .equipped{border-color:var(--gold);background:linear-gradient(135deg,#45381f,#151a1a);box-shadow:inset 0 -2px var(--gold)}
+#inventory .equipped svg,.wedge.chosen{color:var(--gold)}
+.loudness{font-size:.84em;gap:.55em;margin-top:.6em;color:#bbccc6}
+.loudness i{display:flex;align-items:flex-end;gap:2px;height:1em}
+.loudness b{background:#536062;width:3px;height:35%}
+.loudness b:nth-child(2){height:55%}
+.loudness b:nth-child(3){height:75%}
+.loudness b:nth-child(4){height:100%}
+.volume1 b:first-child,.volume2 b:nth-child(-n+2),.volume3 b:nth-child(-n+3),.volume4 b{background:currentColor}
+.volume1{color:#9edfd4}.volume2{color:#f7d789}.volume3{color:#ffac72}.volume4{color:#ff8c79}
+#inventory footer{margin-top:clamp(10px,2.4vh,24px);justify-content:space-between;gap:10px;font-size:.92em;color:#dce7e6}
+#inventory footer span{text-align:right}
+#findWheel{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:radial-gradient(circle,#040809a6,transparent 77%);--diam:min(69vh,83vw,525px)}
+.dial{position:relative;width:var(--diam);height:var(--diam);font-size:calc(var(--diam)*.034);filter:drop-shadow(0 6px 26px #000b)}
+.arcs{width:100%;height:100%}
+.arcs circle{fill:#070f14f7;stroke:#c3d1c644;stroke-width:.35}
+.arcs path{fill:#1e3039;stroke:#97acb563;stroke-width:.6}
+.arcs path.empty{fill:#111a20;stroke:#ffffff17}
+.arcs path.chosen{fill:#49391e;stroke:var(--gold);stroke-width:1}
+.wedge,.wheelCenter,.wheelFoot{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center}
+.wedge{gap:.22em;line-height:1.2}
+.wedge.empty{color:#809198;font-size:.85em}
+.wedge svg{width:2.55em}
+.pos0{top:14%;left:50%}.pos1{top:67.5%;left:80.5%}.pos2{top:67.5%;left:19.5%}
+.wheelCenter{top:50%;left:50%;width:40%;text-align:center;line-height:1.2}
+.tinyTitle{font:500 .69em var(--mono);letter-spacing:.15em;text-transform:uppercase;color:#b1c3c6;margin-bottom:.72em}
+.wheelCenter strong{font-size:1.18em}
+.wheelCenter .loudness{margin-top:1em}
+.wheelFoot{display:block;left:50%;top:calc(50% + var(--diam)*.5 + 6vh);line-height:1.8;font-size:clamp(12px,2vh,17px);text-align:center;white-space:nowrap;color:#e3e5e4}
+.wheelFoot strong{color:var(--gold)}
+#hud:has(:is(#inventory,#findWheel):not([hidden])) :is(#prompt,#reticle,#notice,#starter,#pigAction){visibility:hidden}
+#hud:has(#inventory:not([hidden])) :is(#objective,#meters,#keyGuide){visibility:hidden}
+@media(max-width:810px){
+  #inventory{font-size:clamp(11px,1.7vw,14px)}
+  .packSlot{height:clamp(56px,12vh,90px)}
+  .findSlot{padding:0 3%;gap:3%}
+  #inventory footer{font-size:12px}
+}
+@media(max-height:500px){
+  #inventory{padding-block:1.8vh}
+  .packSlot,.findSlot{height:13vh}
+  .packSlot{gap:2px}
+  .bagGroup{margin:1vh 0 .65vh}
+  #inventory footer{margin-top:1.3vh}
+}
 #hud:has(#quick:not([hidden])) #prompt{bottom:calc(4.5vh + clamp(35px,min(5vw,7.4vh),62px) + 32px)}
 @media(max-width:860px){#quick{bottom:1.5vh;--size:clamp(27px,4.6vw,39px)}.pockets{gap:2px}#meters,#keyGuide{font-size:12px;bottom:2vh}}
-@media(max-width:720px){#hud:has(#quick:not([hidden])) #meters{bottom:15vh;font-size:11px}#meters progress{width:108px}#hud:has(#quick:not([hidden])) #prompt{bottom:calc(1.5vh + 62px);font-size:13px}#inventory .slot{font-size:12px}}
+@media(max-width:720px){#hud:has(#quick:not([hidden])) #meters{bottom:15vh;font-size:11px}#meters progress{width:108px}#hud:has(#quick:not([hidden])) #prompt{bottom:calc(1.5vh + 62px);font-size:13px}}
 kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;padding:2px 6px;border-radius:3px}
 #skip{position:fixed;right:4vw;bottom:1.55vh;z-index:5;font:500 clamp(12px,1.9vh,18px) var(--mono);pointer-events:none;color:#f8eaca;text-shadow:0 1px 5px #000}
 #skip progress{width:100%;margin:4px 0 0;height:3px}
@@ -147,9 +214,10 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="hud" hidden>
 <div id="journal" hidden></div><div id="pin" hidden></div><div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
 <div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
-<div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><span id="actions"></span></div>
+<div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><div id="bagLabel"></div><span id="actions"></span></div>
 <div id="starter"><kbd>WASD</kbd> ходить　 <kbd>E</kbd> действие　 <kbd>Tab</kbd> инвентарь　 <kbd>1–9</kbd> взять в руку　 <kbd>Q</kbd> бросить</div>
 <div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>
+<section id="findWheel" aria-label="Выбор находки" hidden></section>
 <div id="pigCaption" aria-live="polite" hidden></div><div id="pigAction" hidden></div>
 <div id="keyGuide"><div id="leanHint" hidden>Alt + A / D　Выглянуть</div>Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
@@ -408,7 +476,16 @@ function schoolCore() {
   findAt('duck',-21,28.5,-1.8);
   const itemTitle=item=>item.kind==='prop'?treasures[finds[item.id].type][0]:itemNames[item.kind];
   for(const tool of lockTools)itemNames[tool.kind]=tool.name;
-  const cellLimit=2;
+  const propLimit=3;
+  const bulky=new Set(['cell','cutter','prop','pig','ball']);
+  const loadCount=p=>p.inventory.reduce((n,item)=>n+bulky.has(item.kind),0);
+  const hasSatchel=(g,p)=>g.satchel.owner!=null&&g.satchel.owner===p.id;
+  const capacity=(g,p)=>levels[g.d].capacity+(hasSatchel(g,p)?2:0);
+  const carriedFinds=p=>p.inventory.filter(o=>o.kind==='prop').sort((a,b)=>a.id-b.id);
+  function noiseLevel(item){
+    const radius=treasures[finds[item.id].type][1];
+    return radius<=14?1:radius<=21?2:radius<=32?3:4;
+  }
   const slotFor=kind=>slots.indexOf(kind)+1;
   const amount=(p,kind)=>p.inventory.reduce((n,o)=>n+(o.kind===kind),0);
   const inHand=(p,kind)=>p.equipped===kind&&amount(p,kind)>0;
@@ -624,13 +701,18 @@ function schoolCore() {
   // Distances are in metres, all time values in seconds. The host simulates
   // the same rules as solo. Only the result of a random choice crosses the wire.
   const levels=[
-    {title:'Лёгкий',patrol:1.30,hunt:2.1,final:4.3,hearing:.75,charge:240,save:45,black:[240,360]},
-    {title:'Обычный',patrol:1.55,hunt:2.45,final:4.7,hearing:1,charge:180,save:32,black:[120,240]},
-    {title:'Сложный',patrol:1.85,hunt:2.95,final:5.15,hearing:1.25,charge:120,save:25,black:[90,120],rush:6,duration:1,cool:30},
-    {title:'Кошмар',patrol:2.10,hunt:3.5,final:6,hearing:1.5,charge:90,save:20,black:[60,90],rush:7,duration:1.5,cool:20}
+    {title:'Лёгкий',capacity:7,cells:3,patrol:1.30,hunt:2.1,final:4.3,hearing:.75,charge:240,save:45,black:[240,360]},
+    {title:'Обычный',capacity:5,cells:2,patrol:1.55,hunt:2.45,final:4.7,hearing:1,charge:180,save:32,black:[120,240]},
+    {title:'Сложный',capacity:4,cells:2,patrol:1.85,hunt:2.95,final:5.15,hearing:1.25,charge:120,save:25,black:[90,120],rush:6,duration:1,cool:30},
+    {title:'Кошмар',capacity:3,cells:1,patrol:2.10,hunt:3.5,final:6,hearing:1.5,charge:90,save:20,black:[60,90],rush:7,duration:1.5,cool:20}
   ];
   const photosAt=Array.from({length:7},(_,i)=>({x:22.5+1.3*i,z:-48.9}));
   const pack={x:0,z:-45},radio={x:16.5,z:-47.6},breaker={x:-23.55,z:16.98};
+  // The wearable satchel is separate from the story prop on the stage.
+  const satchelSpots=[
+    [-25.85,3.62,2.4],[-23.9,-12.56,.46],[7.49,-12.79,-.56],[15.4,1.9,-1.7],
+    [17.95,13.4,-1.35],[-6.1,-43.98,1.03],[24.95,-40.2,2.84],[28.65,8.48,-1.42]
+  ].map(([x,z,turn])=>({x,z,turn}));
   const guardKey={x:-5.62,z:13.33};
   // The pig sits on the blanket of the east cot in the infirmary. Each
   // player discovers it separately, including in a shared room.
@@ -722,6 +804,7 @@ function schoolCore() {
     const [x,z]=select(spawn.filter(([x,z])=>!overlap({x,z},.32)&&
       (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g))));
     Object.assign(g.enemy,{x,z});
+    g.satchel={...select(satchelSpots),owner:null};
     return g;
   }
   function emit(g,type,at,id,value){
@@ -885,10 +968,22 @@ function schoolCore() {
       else equip(p,null);
       return;
     }
-    if(kind==='prop'&&p.equipped===kind&&amount(p,kind)>1){
-      const [last]=p.inventory.splice(p.inventory.findLastIndex(o=>o.kind===kind),1);
-      p.inventory.unshift(last);
-    }else equip(p,p.equipped===kind?null:kind);
+    equip(p,p.equipped===kind&&kind!=='prop'?null:kind);
+  }
+  function selectFind(g,p,key){
+    if(!handsFree(p)||p.pig&&g.elapsed-p.pig.at<pig.ready)return;
+    const current=p.inventory.findLast(o=>o.kind==='prop');
+    if(!current)return;
+    let id;
+    if(key==='nextFind'||key==='prevFind'){
+      const list=carriedFinds(p);
+      id=list[(list.indexOf(current)+(key==='nextFind'?1:-1)+list.length)%list.length].id;
+    }else id=Number(key.slice(4));
+    // The last item of a kind is the one drawn, thrown or put down.
+    const i=p.inventory.findIndex(o=>o.kind==='prop'&&o.id===id);
+    if(i<0)return;
+    p.inventory.push(p.inventory.splice(i,1)[0]);
+    equip(p,'prop');
   }
   function takeOne(p,kind){
     const i=p.inventory.findLastIndex(o=>o.kind===kind);
@@ -903,13 +998,19 @@ function schoolCore() {
       if(q.equipped===kind)equip(q,null);
     }
   }
-  function full(p,kind){
-    return kind==='cell'&&amount(p,kind)>=cellLimit||kind==='pig'&&amount(p,kind)>0;
+  function refusal(g,p,kind){
+    if(!bulky.has(kind))return '';
+    const cells=levels[g.d].cells;
+    if(kind==='cell'&&amount(p,kind)>=cells)return 'Запас полон · максимум '+cells+(cells===1?' комплект':' комплекта');
+    if(kind==='prop'&&amount(p,kind)>=propLimit)return 'Уже есть '+propLimit+' находки · выбери одну на 8 и положи на X';
+    if(kind==='pig'&&amount(p,kind))return 'Свинка уже у тебя';
+    return loadCount(p)>=capacity(g,p)?'Нет места · Tab — инвентарь, X — положить предмет':'';
   }
   function collect(g,p,item,fromFloor=false){
     const {kind}=item;
-    if(full(p,kind)){
-      emit(g,'info',p,p.id,kind==='cell'?'Запас полон · максимум '+cellLimit+' комплекта':'Свинка уже у тебя');
+    const reason=refusal(g,p,kind);
+    if(reason){
+      emit(g,'info',p,p.id,reason);
       return false;
     }
     p.inventory.push(item);
@@ -919,6 +1020,7 @@ function schoolCore() {
         g.count++;emit(g,'fuse',p,p.id,g.count);break;
       case 'photo':
         g.photos.push(item.photo);emit(g,'photo',p,p.id,item.photo);break;
+      case 'ball':equip(p,'ball');break;
       case 'pig':
         p.pig??={at:g.elapsed,press:-1,count:0};
         equip(p,'pig');break;
@@ -926,7 +1028,7 @@ function schoolCore() {
         equip(p,'prop');
         if(!p.triedThrow){
           p.triedThrow=true;
-          emit(g,'info',p,p.id,'Брось находку на Q, пока Равиль тебя не заметил. Клавиша 8 меняет находки.');
+          emit(g,'info',p,p.id,'Зажми 8 для выбора. Брось на Q, пока Равиль тебя не заметил.');
         }
         break;
       default:
@@ -945,6 +1047,7 @@ function schoolCore() {
         const q={x:p.x-radius*Math.sin(a),z:p.z-radius*Math.cos(a)};
         if(!onMap(q)||solid.some(b=>hit(p,q,b,.19))||panels.some(b=>hit(p,q,b,.19)))continue;
         if(sites.some(b=>!b.y&&Math.abs(q.x-b.x)<.47&&Math.abs(q.z-b.z)<.38))continue;
+        if(g.satchel.owner===null&&dist(q,g.satchel)<.48)continue;
         if(!g.drops.some(o=>dist(o,q)<.405))return q;
       }
     }
@@ -966,8 +1069,17 @@ function schoolCore() {
     }
     g.drops.push(o);
   }
+  function removeSatchel(g,p){
+    if(!hasSatchel(g,p))return;
+    if(loadCount(p)>levels[g.d].capacity){
+      emit(g,'info',p,p.id,'Чтобы снять ранец, оставь не больше '+levels[g.d].capacity+' вещей');
+      return;
+    }
+    Object.assign(g.satchel,dropSpot(g,p),{owner:null,turn:p.yaw});
+  }
   function spill(g,p){
     while(p.inventory.length)dropOne(g,p,p.inventory.at(-1).kind);
+    removeSatchel(g,p);
   }
 
   // There is one basketball per room. It lives either here or in exactly
@@ -1140,11 +1252,13 @@ function schoolCore() {
   }
   function discoverPig(g,p,dt){
     if(p.pig)return;
-    if(!seesPig(g,p)){delete p.pigFocus;return;}
+    if(!seesPig(g,p)){delete p.pigFocus;delete p.pigFull;return;}
     p.pigFocus=(p.pigFocus||0)+dt;
     if(p.pigFocus<.25)return;
+    if(p.pigFull&&refusal(g,p,'pig'))return;
     delete p.pigFocus;
-    collect(g,p,{kind:'pig'});
+    if(!collect(g,p,{kind:'pig'}))p.pigFull=true;
+    else delete p.pigFull;
   }
   function usePig(g,p,key){
     const toy=p.pig;
@@ -1170,15 +1284,16 @@ function schoolCore() {
       if(len>range)return;
       const aim=-((point.x-p.x)*Math.sin(p.yaw)+(point.z-p.z)*Math.cos(p.yaw))/Math.max(.001,len);
       if(aim<.15&&len>1.17)return;
-      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall'].includes(kind);
+      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel'].includes(kind);
       if(pickup&&len>.42&&aim<.7)return;
       if(walls.some(o=>hit(p,point,o))||panes.some(o=>hit(p,point,o))||
         doorPanels(g).some(o=>o!==point&&doors[o.index]!==point&&!(kind==='stall'&&o.stall===index)&&hit(p,point,o)))return;
       if(kind==='revive'&&blocked(p,point,g))return;
       if(pickup&&props.some(o=>o.tall&&!inside(point,o,.04)&&hit(p,point,o)))return;
       let value=len-1.6*aim;
-      if(kind==='find'){
-        const error=Math.abs(p.pitch-Math.atan2(point.y+.09-eyeY(p),len));
+      if(kind==='find'||kind==='satchel'){
+        const height=kind==='satchel'?groundY(point)+.23:point.y+.09;
+        const error=Math.abs(p.pitch-Math.atan2(height-eyeY(p),len));
         if(error>.68||p.pitch>-.18)return;
         value+=error*2-.5;
       }else if(kind==='flush'){
@@ -1194,10 +1309,8 @@ function schoolCore() {
         const height=floorY(p)+(p.crouch?1.05:1.595)-groundY(point);
         const error=Math.abs(p.pitch+Math.atan2(height,len));
         value=2.8*(1-aim)+2*error-2.45+clamp((p.pitch+.68)*9,0,2.1);
-        if(full(p,point.item.kind))value+=3;
       }else if(kind==='take'||kind==='open'){
         value+=1-aim;
-        if(kind==='take'&&full(p,point.kind))value+=3;
       }
       else if(kind==='door'&&g.open[index])value+=.43;
       else if(kind==='revive')value-=4;
@@ -1206,9 +1319,14 @@ function schoolCore() {
         // Favour a page under the reticle without stealing the other actions.
         value+=p.pitch<-.32?2*(1-aim)-.43:point.support.type==='monitor'?1.1:.24;
       }
+      const itemKind=kind==='pickup'?point.item.kind:kind==='find'?'prop':kind==='ball'?'ball':
+        kind==='take'||kind==='tool'?point.kind:null;
+      const reason=itemKind&&refusal(g,p,itemKind);
+      if(reason){value+=3;label=reason;}
       if(value<score){score=value;best={kind,index,label};}
     }
     g.players.forEach((q,i)=>{if(q.hp==='down')near(q,'revive',i,'Помочь · '+q.name,2.4)});
+    if(g.satchel.owner===null)near(g.satchel,'satchel',0,'Надеть школьный ранец · +2 места',1.88);
     if(!(p.pig&&g.elapsed-p.pig.at<pig.ready))finds.forEach((o,i)=>{
       if(!g.picked[i])near(o,'find',i,'Взять · '+treasures[o.type][0],1.92);
     });
@@ -1231,12 +1349,11 @@ function schoolCore() {
     });
     g.items.forEach((o,i)=>{
       if(o.taken||sites[o.site].caseType!=='tray'&&g.opened[o.site]===undefined)return;
-      near(o,'take',i,o.kind==='fuse'?'Взять предохранитель':full(p,'cell')?'Батарейки · запас полон':'Забрать батарейки',1.8);
+      near(o,'take',i,o.kind==='fuse'?'Взять предохранитель':'Забрать батарейки',1.8);
     });
     g.drops.forEach((o,i)=>{
       if(o.air||!o.thrown&&g.elapsed<o.at+dropTime)return;
-      const kind=o.item.kind;
-      near(o,'pickup',i,(full(p,kind)?'Нет места · ':'Поднять · ')+itemTitle(o.item),1.85);
+      near(o,'pickup',i,'Поднять · '+itemTitle(o.item),1.85);
     });
     notes.forEach((o,i)=>near(o,'note',i,'Прочитать · '+o.title,1.66));
     photosAt.forEach((pt,i)=>{if(photoAvailable(g,i))near(pt,'photo',i,'Взять фотографию',2);});
@@ -1345,6 +1462,11 @@ function schoolCore() {
       return;
     }
     if(/^slot[0-9]$/.test(key)){selectSlot(g,p,+key[4]);return;}
+    if(/^find\d{1,2}$/.test(key)||key==='nextFind'||key==='prevFind'){selectFind(g,p,key);return;}
+    if(key==='unpack'){
+      if(handsFree(p)&&!(p.pig&&g.elapsed-p.pig.at<pig.ready))removeSatchel(g,p);
+      return;
+    }
     if(key==='push'){shove(g,p);return;}
     if(key==='drop'||key==='throw'){
       if(!handsFree(p)||p.pig&&g.elapsed-p.pig.at<pig.ready)return;
@@ -1396,11 +1518,18 @@ function schoolCore() {
           distract(g,{x:s.x-.68*s.side,z:s.z},30);
         }
         break;
+      case 'satchel':
+        if(g.satchel.owner===null){
+          g.satchel.owner=p.id;
+          info('Школьный ранец · +2 места. Снять на U, чтобы передать другу.');
+        }
+        break;
       case 'find':
         if(!g.picked[i]&&collect(g,p,{kind:'prop',id:i}))g.picked[i]=true;
         break;
       case 'ball':
-        g.ball=null;p.inventory.push({kind:'ball'});equip(p,'ball');
+        if(!collect(g,p,{kind:'ball'}))break;
+        g.ball=null;
         if(!p.triedBall){
           p.triedBall=true;
           info('Наведи прицел на кольцо. Когда он станет золотым, бросай на ЛКМ или R.');
@@ -1708,7 +1837,8 @@ function schoolCore() {
   }
   return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,props,lockers,control,exit,terminal,notes,palette,symbols,
     levels,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
-    slots,slotFor,itemNames,amount,cellLimit,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
+    slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
+    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
@@ -3427,9 +3557,18 @@ const patch=texture(128,128,(c,w,h)=>{
  c.fillStyle='#fffaec';c.textAlign='center';c.font='bold 110px sans-serif';c.fillText(core.symbols[color],64,99);
 });
 panel(pack,0,.151,.152,.19,.187,0,patch,7);
+const extraPockets=part(pack,0,0,0);
+extraPockets.visible=false;
+for(const side of [-1,1]){
+  const x=side*.178;
+  garment(extraPockets,[[.032,.04,.05,.01,x],[.05,.058,.084,.01,x],
+    [.226,.053,.08,.01,x],[.248,.039,.068,.01,x]],0xe99d34,14,.62,.002,0);
+  box(extraPockets,x,.164,.093,.076,.026,.008,0xffe6aa);
+  box(extraPockets,x,.21,.091,.07,.009,.008,0x542a17);
+}
 const ground=pool(scene,0,.01,0,1.44,1.51);
 const lampLight=halo(person,-.31,1.1,-.38,.54,.54,0xffd791,.78);
-return {person,jacket,legs,arms,hands,ground,lampLight};
+return {person,jacket,legs,arms,hands,ground,lampLight,extraPockets};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();
@@ -3629,6 +3768,38 @@ for(const s of [-1,1]){
 }
 box(bag,0,.8,0,.232,.036,.05,0x291e15);
 panel(bag,0,.549,.171,.293,.074,0,panelLabel('РАВИЛЬ','#191b1d','#bfb49e'));
+// Waxed ochre canvas, a double zipper and two reflective side pockets.
+const satchel=part(scene,0,0,0);
+const canvasGold=0xc78530,webbing=0x39271f;
+contact(satchel,0,0,.015,.64,.41);
+garment(satchel,[[.005,.177,.095],[.038,.222,.127],[.315,.223,.118],
+  [.44,.191,.116],[.497,.128,.081],[.51,.068,.046]],canvasGold,22,.58,.006,0);
+garment(satchel,[[.005,.18,.1],[.036,.227,.131],[.075,.225,.13]],webbing,22,.58,.002,0);
+garment(satchel,[[.073,.155,.05,.115],[.093,.186,.079,.114],[.247,.182,.078,.115],
+  [.268,.158,.047,.115]],0xe49c39,20,.48,.003,0);
+for(const side of [-1,1]){
+  const x=.21*side;
+  garment(satchel,[[.045,.044,.063,0,x],[.066,.071,.11,0,x],[.251,.065,.101,0,x],
+    [.294,.054,.083,0,x]],0xb46326,16,.55,.003,0);
+  cub(satchel,x,.218,.106,.096,.033,.01,0xffe6aa);
+  bar(satchel,[side*.109,.448,-.084],[side*.151,.212,-.196],.023,webbing);
+  bar(satchel,[side*.151,.212,-.196],[side*.18,.069,-.064],.021,webbing);
+  bar(satchel,[side*.062,.497,0],[side*.054,.568,0],.014,webbing);
+  bar(satchel,[side*.20,.269,.079],[side*.169,.411,.077],.007,webbing);
+  bar(satchel,[side*.169,.411,.077],[side*.091,.476,.072],.007,webbing);
+  cub(satchel,side*.124,.387,.111,.011,.061,.012,zinc,12);
+}
+bar(satchel,[-.054,.568,0],[.054,.568,0],.015,webbing);
+bar(satchel,[-.092,.476,.072],[.092,.476,.072],.007,webbing);
+cub(satchel,0,.228,.196,.31,.012,.008,webbing);
+cub(satchel,.11,.203,.203,.018,.052,.009,zinc,12);
+cub(satchel,0,.146,.196,.308,.038,.007,0xfceaba);
+const badge=texture(176,110,(c,w,h)=>{
+  c.fillStyle='#182a36';c.fillRect(0,0,w,h);c.lineWidth=4;c.strokeStyle='#ffdf86';
+  c.strokeRect(5,5,w-10,h-10);c.font='bold 82px Arial';c.fillStyle='#ffebb3';
+  c.textAlign='center';c.fillText('+2',w/2,84);patina(c,w,h);
+});
+panel(satchel,0,.344,.124,.164,.1,0,badge);
 const switchbox=part(scene,core.breaker.x,1.49,core.breaker.z,PI);
 box(switchbox,0,0,0,.579,.799,.15,0x445157);
 panel(switchbox,0,.279,.078,.514,.137,0,label);
@@ -3669,6 +3840,11 @@ const hints=Array.from({length:4},(_,i)=>{
   return prop;
 });
 return function renderPickups(g,time){
+  satchel.visible=g.satchel.owner===null;
+  if(satchel.visible){
+    satchel.position.set(g.satchel.x,core.groundY(g.satchel)+(g.satchel.z>=26?.055:0),g.satchel.z);
+    satchel.rotation.y=g.satchel.turn;
+  }
   for(const list of Object.values(goods))for(const item of list)item.visible=false;
   gallery.forEach((photo,i)=>photo.visible=core.photoAvailable(g,i));
   if(g.elapsed<lastRound||!g.elapsed){lastDigit=0;reflectedUntil=0;}
@@ -4449,6 +4625,7 @@ let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
 let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
 function resetOverlays(){
+  findWheel.cancel();
   if(typeof pigToy!=='undefined')pigToy.stop();
   if(typeof inventoryView!=='undefined')inventoryView.reset();
   $('skip').hidden=$('journal').hidden=$('pin').hidden=true;
@@ -4458,6 +4635,61 @@ function resetOverlays(){
 const mouseLocked=()=>document.pointerLockElement===canvas;
 const myself=()=>gameState?.players.find(p=>p.id===myId);
 const playing=()=>gameState&&screenName==='play'&&!gameState.end;
+// Keep the pointer locked. Only the selector receives mouse deltas during a hold.
+const findWheel=(()=>{
+  let hold=null;
+  const allowed=p=>playing()&&p&&core.handsFree(p)&&pin===null&&!keys.has('KeyJ')&&
+    !(p.pig&&gameState.elapsed-p.pig.at<core.pig.ready);
+  function cancel(){
+    hold=null;
+    $('findWheel').hidden=true;
+  }
+  function begin(code){
+    const p=myself();
+    if(hold||!allowed(p))return;
+    const current=p.inventory.findLast(o=>o.kind==='prop');
+    if(!current){command('slot8');return;}
+    hold={code,at:performance.now(),id:current.id,x:0,y:0};
+  }
+  function active(){
+    if(!hold)return null;
+    const p=myself();
+    if(!allowed(p)||!p.inventory.some(o=>o.kind==='prop'&&o.id===hold.id)){
+      cancel();return null;
+    }
+    return performance.now()-hold.at>=200?hold:null;
+  }
+  function release(code){
+    if(code!==hold?.code)return;
+    const selected=active();
+    if(hold)command(selected?'find'+selected.id:'slot8');
+    cancel();
+  }
+  function scroll(delta){
+    const p=myself();
+    if(!delta||!allowed(p))return;
+    if(hold){
+      const list=core.carriedFinds(p);
+      if(!list.length){cancel();return;}
+      const index=list.findIndex(o=>o.id===hold.id);
+      hold.at=-Infinity;hold.x=hold.y=0;
+      hold.id=list[(index+(delta>0?1:-1)+list.length)%list.length].id;
+    }else if(p.equipped==='prop'&&core.amount(p,'prop')>1)command(delta>0?'nextFind':'prevFind');
+  }
+  function move(dx,dy){
+    if(!active())return false;
+    hold.x+=dx;hold.y+=dy;
+    const r=Math.hypot(hold.x,hold.y);
+    if(r>7){
+      const i=(Math.round(Math.atan2(hold.x,-hold.y)*3/(2*Math.PI))+3)%3;
+      const item=core.carriedFinds(myself())[i];
+      if(item)hold.id=item.id;
+      if(r>48){hold.x*=48/r;hold.y*=48/r;}
+    }
+    return true;
+  }
+  return {begin,release,scroll,move,active,cancel};
+})();
 const safeText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function timeText(seconds){
   return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
@@ -4530,7 +4762,8 @@ function setRules(){
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
     $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
-      ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'');
+      ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
+      ' · Мест '+level.capacity+' · Запас батареек '+level.cells;
     if(!changed)return;
     if(network)network.pendingSettings={d,locks};
     else {Object.assign(options,{d,locks});save();}
@@ -4558,8 +4791,8 @@ function settings(){
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
-    '<p class="foot">Tab — удерживать для инвентаря · 1–9 — достать или убрать · 0 — освободить руку · X — положить рядом · E — подобрать или применить у двери. В запас помещаются два комплекта батареек.</p>'+
-    '<p class="foot">E — поднять находку, открыть кабинку или смыть воду. Клавиша 8 перебирает находки, ЛКМ бросает выбранную. Шум отвлекает Равиля до начала погони.</p>'+
+    '<p class="foot">Tab — инвентарь · 1–9 — достать · 0 — убрать · X — положить рядом · E — подобрать или применить у двери. Один школьный ранец на команду даёт владельцу два места. U — снять ранец.</p>'+
+    '<p class="foot">Удерживай 8 и выбери находку мышью или колёсиком. Отпусти 8, чтобы взять её в руку. Колёсико меняет находки в руке. ЛКМ или Q — бросить. На E можно открыть кабинку и смыть воду. Шум отвлекает Равиля до начала погони.</p>'+
     '<p class="foot">У стены или дверного проёма зажми Alt или колёсико мыши и нажми A / D. Выглянув, ты тоже можешь попасться на глаза Равилю. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
     '<p class="foot">Мяч в спортзале · E — взять или поймать · ЛКМ или R — бросить · T — убрать или достать. Золотой прицел помогает попасть в кольцо. Равиль слышит отскоки.</p>'+
     '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить предмет из руки · Z — толкнуть напарника · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
@@ -6458,43 +6691,110 @@ const inventoryIcons=(()=>{
     cell:'<rect x="5" y="6" width="9" height="22" rx="2"/><rect x="18" y="6" width="9" height="22" rx="2"/><path d="M8 3h3m10 0h3M5 15h9m4 0h9M8 10h3m10 0h3"/>',
     fuse:'<g transform="rotate(-32 16 16)"><rect x="6" y="9" width="20" height="14" rx="2"/><path d="M2 14h4v4H2zm24 0h4v4h-4zM10 9v14m12-14v14m-5-11-3 4h4l-3 4"/></g>',
     photo:'<path d="M4 23 2 6l18-3M8 7l21 2-2 21-21-2zM7 22l20 2M9 19l7-6 7 8"/><circle cx="23" cy="14" r="1.5"/>',
+    satchel:'<path d="M12 6V3h8v3M5 26V13a11 8 0 0 1 22 0v13q0 3-3 3H8q-3 0-3-3Z"/><rect x="9" y="17" width="14" height="9" rx="2"/><path d="M12 12h8m-8 9h8"/>',
+    ball:'<circle cx="16" cy="16" r="13"/><path d="M7 7l18 18M25 7 7 25M15 3a14 14 0 0 0 14 14M3 15a14 14 0 0 1 14 14"/>',
+    note:'<path d="M6 3h15l5 5v21H6ZM20 3v6h6M10 14h12m-12 5h12m-12 5h8"/>',
+    clock:'<circle cx="16" cy="17" r="11"/><path d="M6 25 4 29m22-4 2 4M16 11v6l4 2M3 10Q1 2 10 3Zm26 0Q31 2 22 3Z"/>',
+    duck:'<path d="M3 17q5 3 10-1a7 7 0 1 1 13-6l4 2-5 3c6 7-1 13-10 13q-13 0-12-11z"/><path d="M10 21q4 5 9-1m2-11h.5"/>',
+    phone:'<g transform="rotate(18 16 16)"><rect x="8" y="2" width="16" height="28" rx="5"/><path d="M12 7h8v7h-8zm2 10h4m-6 4h.3m3.7 0h.3m3.7 0h.3M12 25h.3m3.7 0h.3m3.7 0h.3"/></g>',
+    slipper:'<path d="M4 21q5-1 10-9c2-5 8-7 12-4 6 6 2 13-5 14l-11 5q-8 1-6-6Zm0 1 12-5m-2-5q7-4 9 9m-12-6q7-3 9 7"/>',
+    tape:'<rect x="2" y="6" width="28" height="20" rx="2"/><circle cx="10" cy="15" r="3"/><circle cx="22" cy="15" r="3"/><path d="M7 26l2-4h14l2 4M13 15h6"/>',
+    mug:'<path d="M4 9v14q0 5 9 5t9-5V9m0 3h4q4 0 3 5t-7 5"/><ellipse cx="13" cy="9" rx="9" ry="3"/>',
     prop:'<path d="M4 13 16 6l12 7-12 7ZM4 13v11l12 6 12-6V13M16 20v10M10 10l12 7v5"/>',
     pig:'<path d="M7 11 5 5q6-1 8 3h6q2-4 8-3l-2 6c9 12-1 17-9 17S-2 23 7 11Z"/><rect x="10" y="16" width="12" height="8" rx="4"/><path d="M10 13h1m10 0h1m-8 7v.5m4-.5v.5"/>'
   };
-  return Object.fromEntries(core.slots.map(k=>[k,'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+shapes[k]+'</svg>']));
+  return Object.fromEntries(Object.keys(shapes).map(k=>[k,'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+shapes[k]+'</svg>']));
 })();
+const findIcon=item=>inventoryIcons[core.finds[item.id].type];
+function soundTag(item){
+  const level=core.noiseLevel(item);
+  const title=['','Тихо','Средне','Громко','Очень громко'][level];
+  return '<span class="loudness volume'+level+'"><i><b></b><b></b><b></b><b></b></i>'+title+'</span>';
+}
+function drawFindWheel(wheel,list,id){
+  const signature=list.map(o=>o.id).join(',')+':'+id;
+  if(wheel._signature===signature)return;
+  wheel._signature=signature;
+  const item=list.find(o=>o.id===id);
+  const titles={phone:'3310',clock:'Будильник',slipper:'Сменка',tape:'Кассета',duck:'Утка',mug:'Кружка'};
+  // Each sector subtends 120 degrees, with the first centred above the reticle.
+  const path='M 14.28 48.49 A 100 100 0 0 1 185.72 48.49 L 143.73 73.76 A 51 51 0 0 0 56.27 73.76 Z';
+  let arcs='',sectors='';
+  for(let i=0;i<core.propLimit;i++){
+    const o=list[i],state=!o?'empty':o.id===id?'chosen':'';
+    arcs+='<path d="'+path+'" transform="rotate('+i*120+' 100 100)" class="'+state+'"/>';
+    const title=o?titles[core.finds[o.id].type]:'Пусто';
+    sectors+='<div class="wedge pos'+i+' '+state+'">'+(o?findIcon(o):'')+'<span>'+title+'</span></div>';
+  }
+  wheel.innerHTML='<div class="dial"><svg viewBox="-3 -3 206 206" class="arcs"><circle cx="100" cy="100" r="102"/>'+
+    arcs+'</svg>'+sectors+'<div class="wheelCenter"><div class="tinyTitle">Находки</div><strong>'+core.itemTitle(item)+
+    '</strong>'+soundTag(item)+'</div></div><div class="wheelFoot">Выбери мышью или колёсиком<br><strong>Отпусти 8</strong>　Взять в руку</div>';
+}
+function bagContents(g,p,list,current,title,actions){
+  const used=core.loadCount(p),max=core.capacity(g,p),level=core.levels[g.d],boost=core.hasSatchel(g,p);
+  let pips='';
+  for(let i=0;i<max;i++)pips+='<i class="'+(i<used?'used ':'')+(i>=level.capacity?'extra':'')+'"></i>';
+  function slot(kind){
+    const count=kind==='note'?p.read.length:core.amount(p,kind);
+    const key=kind==='ball'?'T':kind==='note'?'J':core.slotFor(kind);
+    const label=({ball:'Мяч',note:'Записки'})[kind]||core.itemNames[kind];
+    const stack=kind==='cell'?count+'/'+level.cells:count>1?'×'+count:'';
+    return '<div class="packSlot '+kind+(count?' filled':'')+(p.equipped===kind?' equipped':'')+'"><b>'+key+
+      '</b>'+inventoryIcons[kind]+'<span>'+label+'</span>'+(stack?'<em>'+stack+'</em>':'')+'</div>';
+  }
+  const finds=Array.from({length:core.propLimit},(_,i)=>{
+    const item=list[i];
+    if(!item)return '<div class="findSlot empty">Свободно</div>';
+    const active=item===current;
+    return '<div class="findSlot'+(active?' equipped':'')+'">'+findIcon(item)+'<div>'+core.itemTitle(item)+
+      soundTag(item)+'</div>'+(active?'<b>8</b>':'')+'</div>';
+  }).join('');
+  return '<header>'+inventoryIcons.satchel+'<b>Инвентарь</b><div class="load '+(used===max?'full':'')+'">'+
+    '<div class="pips">'+pips+'</div>'+(used===max?'Заполнено':'Занято')+'　'+used+' / '+max+'</div></header>'+
+    '<div class="bagGroup">Снаряжение<span>'+(boost?'Ранец +2　·　U — снять':'Каждая вещь занимает место')+'</span></div>'+
+    '<div class="bagGrid gear">'+['cutter','cell','pig','ball'].map(slot).join('')+'</div>'+
+    '<div class="bagGroup">Для отвлечения　'+list.length+' / '+core.propLimit+'<span>Зажми 8 для выбора　·　Q — бросить</span></div>'+
+    '<div class="bagGrid distractions">'+finds+'</div>'+
+    '<div class="bagGroup">Для побега<span>Не занимают места</span></div>'+
+    '<div class="bagGrid mission">'+['director','med','guard','fuse','photo','note'].map(slot).join('')+'</div>'+
+    '<footer><strong>'+title+'</strong><span>'+(p.equipped?actions:'1–9, T · выбрать предмет')+'</span></footer>';
+}
 function drawInventory(g,p){
-  const quick=$('quick'),bag=$('inventory');
+  const quick=$('quick'),bag=$('inventory'),wheel=$('findWheel');
   const free=core.handsFree(p)&&pin===null&&$('journal').hidden;
   const holding=p.equipped==='ball',aimed=free&&holding&&core.aimingAtHoop(p);
   $('reticle').classList.toggle('onRim',aimed);
   const inspect=p.pig&&g.elapsed-p.pig.at<core.pig.ready;
-  const expanded=free&&keys.has('Tab')&&!inspect;
+  const selected=findWheel.active();
+  wheel.hidden=!selected;
+  const expanded=free&&keys.has('Tab')&&!inspect&&!selected;
   bag.hidden=!expanded;
-  quick.hidden=!free||expanded||inspect||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  quick.hidden=!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  if(selected){drawFindWheel(wheel,core.carriedFinds(p),selected.id);return;}
   if(quick.hidden&&bag.hidden)return;
   const node=expanded?bag:quick;
   const counts=core.slots.map(k=>core.amount(p,k));
-  const hasBall=!!core.amount(p,'ball');
   const current=p.inventory.findLast(o=>o.kind==='prop');
-  const signature=counts.join(',')+':'+p.equipped+':'+hasBall+':'+aimed+':'+current?.id;
+  const signature=[g.d,core.hasSatchel(g,p),core.amount(p,'ball'),counts.join(','),p.equipped,aimed,
+    current?.id,p.read.length,expanded?p.inventory.map(o=>o.id).join(','):''].join(':');
   if(node._signature===signature)return;
   node._signature=signature;
+  const hint={prop:counts[7]>1?'8 · зажать для выбора　 ':'',cell:'ЛКМ · зарядить　 ',pig:'ЛКМ · сжать　 '}[p.equipped];
+  const title=holding?'Мяч':p.equipped==='prop'?core.itemTitle(current):p.equipped?core.itemNames[p.equipped]:'Рука свободна';
+  const actions=holding?('ЛКМ / R · '+(aimed?'в кольцо':'бросить')+'　 T · убрать　 X · отпустить'):(hint||'')+'Q · бросить　 X · положить';
+  if(expanded){
+    node.innerHTML=bagContents(g,p,core.carriedFinds(p),current,title,actions);
+    return;
+  }
   const cells=core.slots.map((kind,i)=>{
     const count=counts[i],active=p.equipped===kind;
     const label=count?(kind==='prop'?core.itemTitle(current):core.itemNames[kind]):'Пусто';
-    const number=kind==='cell'?count+'/'+core.cellLimit:count>1?'×'+count:'';
+    const number=kind==='cell'?count+'/'+core.levels[g.d].cells:count>1?'×'+count:'';
+    const icon=kind==='prop'&&current?findIcon(current):inventoryIcons[kind];
     return '<div class="slot '+kind+(count?' filled':'')+(active?' equipped':'')+'" aria-label="'+(i+1)+' '+label+' '+number+'">'+
-      '<b>'+(i+1)+'</b>'+(count?inventoryIcons[kind]:'')+
-      (expanded?'<span>'+label+'</span>':'')+(count&&number?'<em>'+number+'</em>':'')+'</div>';
+      '<b>'+(i+1)+'</b>'+(count?icon:'')+(count&&number?'<em>'+number+'</em>':'')+'</div>';
   }).join('');
-  const hint={prop:counts[7]>1?'8 · сменить　 ЛКМ / ': 'ЛКМ / ',cell:'ЛКМ · зарядить　 ',pig:'ЛКМ · сжать　 '}[p.equipped];
-  const title=holding?'Мяч':p.equipped==='prop'?core.itemTitle(current):p.equipped?core.itemNames[p.equipped]:'Рука свободна';
-  const actions=holding?('ЛКМ / R · '+(aimed?'в кольцо':'бросить')+'　 T · убрать　 X · отпустить'):(hint||'')+'Q · бросить　 X · положить';
-  node.innerHTML=expanded?
-    '<header><b>Инвентарь</b><span>'+(hasBall?'T · Баскетбольный мяч　':'')+counts.filter(Boolean).length+' / 9</span></header><div class="pockets">'+cells+'</div>'+
-    '<footer><strong>'+title+'</strong>'+(p.equipped?actions:'1–9 · выбрать предмет')+'</footer>':
-    (p.equipped?'<div class="inHand"><strong>'+title+'</strong>　'+actions+'</div>':'')+
+  quick.innerHTML=(p.equipped?'<div class="inHand"><strong>'+title+'</strong>　'+actions+'</div>':'')+
     '<div class="pockets">'+cells+'</div>';
 }
 
@@ -6621,6 +6921,7 @@ function renderActors(g,p,viewer,dt,t){
       arms[i].rotation.x=(i===0?-1:1)*gait+(i===0?.85:0);
     }
     pigToy.carry(avatars[q.color],q,g.elapsed);
+    avatars[q.color].extraPockets.visible=core.hasSatchel(g,q);
     inventoryView.carry(avatars[q.color],q);
   }
   const m=g.enemy;
@@ -6682,7 +6983,9 @@ function journalText(g,p){
     g.sequenceRead?'команда проверила монитор охраны':'проверь монитор в охране';
   text.push('Тумблеры — '+sequence);
   text.push('<b>'+nextTask(g)+'</b>');
-  text.push('Tab — инвентарь　 1–9 — достать или убрать　 X — выбросить\nВыбери ключ или болторез и нажми E у замка.');
+  text.push('Tab — инвентарь　 1–9 — достать　 X — положить\nВыбери ключ или болторез и нажми E у замка.');
+  text.push('Зажми 8 и выбери находку мышью. Q — бросить. Шум отвлекает Равиля только до начала погони.');
+  text.push(core.hasSatchel(g,p)?'На тебе школьный ранец. U — снять, чтобы передать другу.':'В школе есть один ранец. Он даёт два дополнительных места.');
   if(g.photos.length===7)text.push(g.secret?'Снимки возвращены.':'Отнеси снимки к сцене.');
   text.push('F — фонарик　 B — батарейки　 ПКМ — вспышка (25%)');
   if(core.amount(p,'pig'))text.push('Резиновая свинка · G — убрать или достать · ЛКМ или R — сжать. Равиль слышит писк.');
@@ -6725,7 +7028,10 @@ function hud(g,p){
   $('task').textContent=objective(g);
   squad(g,p);
   $('battery').value=p.energy;$('stamina').value=p.stamina;
-  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.cellLimit;
+  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells;
+  const load=core.loadCount(p),capacity=core.capacity(g,p);
+  $('bagLabel').textContent='Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':'');
+  $('bagLabel').classList.toggle('full',load>=capacity);
   const teammate=core.pushTarget(g,p);
   $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
@@ -6759,7 +7065,7 @@ function hud(g,p){
 }
 function lookBy(horizontal,vertical){
   const p=myself();
-  if(!p||p.hp!=='up'||p.cam>=0||pin!==null||gameState.intro)return;
+  if(!p||p.hp!=='up'||p.cam>=0||pin!==null||gameState.intro||findWheel.active())return;
   if(p.hidden>=0){
     peekYaw=clamp(peekYaw+horizontal*.42,-.19,.19);
     peekPitch=clamp(peekPitch+vertical*.29,-.057,.057);
@@ -6938,15 +7244,20 @@ window.addEventListener('keydown',e=>{
   }
   if(!playing())return;
   if(['Tab','Space','KeyW','KeyS','KeyA','KeyD','KeyF','ControlLeft','ControlRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
-  if(e.repeat)return;keys.add(e.code);
+  if(e.repeat)return;
+  if(e.code==='KeyJ')findWheel.cancel();
+  if(findWheel.active()&&/^(?:Digit|Numpad|Key[EQXGTIBRUZ]|Space)/.test(e.code))return;
+  keys.add(e.code);
   const number=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
   if(number){
     const n=number[1];
-    if(myself().cam<0)command('slot'+n);
+    if(myself().cam<0&&n==='8')findWheel.begin(e.code);
+    else if(myself().cam<0)command('slot'+n);
     else if(n==='1'||n==='2')command(n==='1'?'west':'east');
     return;
   }
   switch(e.code){
+    case 'KeyU':if(!keys.has('KeyJ'))command('unpack');break;
     case 'KeyX':if(!keys.has('KeyJ'))command('drop');break;
     case 'KeyE':command('use');break;
     case 'KeyF':command('flash');break;
@@ -6970,7 +7281,11 @@ window.addEventListener('keydown',e=>{
     case 'KeyP':pause();break;
   }
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')skipHold=0;});
+window.addEventListener('keyup',e=>{
+  keys.delete(e.code);
+  findWheel.release(e.code);
+  if(e.code==='Space')skipHold=0;
+});
 function loseFocus(){
   keys.clear();
   if(playing()||lockTimer!==null)pause();
@@ -6988,6 +7303,7 @@ canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio()
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('mouseup',e=>{if(e.button===1)keys.delete('MiddleMouse');});
 canvas.addEventListener('mousedown',e=>{
+  if(findWheel.active()){e.preventDefault();return;}
   if(e.button===1&&playing()&&mouseLocked()&&pin===null){e.preventDefault();keys.add('MiddleMouse');return;}
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
   if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
@@ -6997,11 +7313,13 @@ canvas.addEventListener('mousedown',e=>{
 });
 canvas.addEventListener('mousemove',e=>{
   if(!mouseLocked()||!playing())return;
+  if(findWheel.move(e.movementX,e.movementY))return;
   const speed=.00052+options.sensitivity*.000043;
   lookBy(-e.movementX*speed,-e.movementY*speed);
 });
 window.addEventListener('wheel',e=>{
   if(playing()&&keys.has('KeyJ'))$('journal').scrollTop+=e.deltaY;
+  else if(playing())findWheel.scroll(e.deltaY);
 });
 window.addEventListener('resize',resize);
 resize();home();

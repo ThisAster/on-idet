@@ -12,6 +12,7 @@ let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
 let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
 function resetOverlays(){
+  findWheel.cancel();
   if(typeof pigToy!=='undefined')pigToy.stop();
   if(typeof inventoryView!=='undefined')inventoryView.reset();
   $('skip').hidden=$('journal').hidden=$('pin').hidden=true;
@@ -21,6 +22,61 @@ function resetOverlays(){
 const mouseLocked=()=>document.pointerLockElement===canvas;
 const myself=()=>gameState?.players.find(p=>p.id===myId);
 const playing=()=>gameState&&screenName==='play'&&!gameState.end;
+// Keep the pointer locked. Only the selector receives mouse deltas during a hold.
+const findWheel=(()=>{
+  let hold=null;
+  const allowed=p=>playing()&&p&&core.handsFree(p)&&pin===null&&!keys.has('KeyJ')&&
+    !(p.pig&&gameState.elapsed-p.pig.at<core.pig.ready);
+  function cancel(){
+    hold=null;
+    $('findWheel').hidden=true;
+  }
+  function begin(code){
+    const p=myself();
+    if(hold||!allowed(p))return;
+    const current=p.inventory.findLast(o=>o.kind==='prop');
+    if(!current){command('slot8');return;}
+    hold={code,at:performance.now(),id:current.id,x:0,y:0};
+  }
+  function active(){
+    if(!hold)return null;
+    const p=myself();
+    if(!allowed(p)||!p.inventory.some(o=>o.kind==='prop'&&o.id===hold.id)){
+      cancel();return null;
+    }
+    return performance.now()-hold.at>=200?hold:null;
+  }
+  function release(code){
+    if(code!==hold?.code)return;
+    const selected=active();
+    if(hold)command(selected?'find'+selected.id:'slot8');
+    cancel();
+  }
+  function scroll(delta){
+    const p=myself();
+    if(!delta||!allowed(p))return;
+    if(hold){
+      const list=core.carriedFinds(p);
+      if(!list.length){cancel();return;}
+      const index=list.findIndex(o=>o.id===hold.id);
+      hold.at=-Infinity;hold.x=hold.y=0;
+      hold.id=list[(index+(delta>0?1:-1)+list.length)%list.length].id;
+    }else if(p.equipped==='prop'&&core.amount(p,'prop')>1)command(delta>0?'nextFind':'prevFind');
+  }
+  function move(dx,dy){
+    if(!active())return false;
+    hold.x+=dx;hold.y+=dy;
+    const r=Math.hypot(hold.x,hold.y);
+    if(r>7){
+      const i=(Math.round(Math.atan2(hold.x,-hold.y)*3/(2*Math.PI))+3)%3;
+      const item=core.carriedFinds(myself())[i];
+      if(item)hold.id=item.id;
+      if(r>48){hold.x*=48/r;hold.y*=48/r;}
+    }
+    return true;
+  }
+  return {begin,release,scroll,move,active,cancel};
+})();
 const safeText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function timeText(seconds){
   return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
@@ -93,7 +149,8 @@ function setRules(){
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
     $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
-      ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'');
+      ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
+      ' · Мест '+level.capacity+' · Запас батареек '+level.cells;
     if(!changed)return;
     if(network)network.pendingSettings={d,locks};
     else {Object.assign(options,{d,locks});save();}
@@ -121,8 +178,8 @@ function settings(){
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
-    '<p class="foot">Tab — удерживать для инвентаря · 1–9 — достать или убрать · 0 — освободить руку · X — положить рядом · E — подобрать или применить у двери. В запас помещаются два комплекта батареек.</p>'+
-    '<p class="foot">E — поднять находку, открыть кабинку или смыть воду. Клавиша 8 перебирает находки, ЛКМ бросает выбранную. Шум отвлекает Равиля до начала погони.</p>'+
+    '<p class="foot">Tab — инвентарь · 1–9 — достать · 0 — убрать · X — положить рядом · E — подобрать или применить у двери. Один школьный ранец на команду даёт владельцу два места. U — снять ранец.</p>'+
+    '<p class="foot">Удерживай 8 и выбери находку мышью или колёсиком. Отпусти 8, чтобы взять её в руку. Колёсико меняет находки в руке. ЛКМ или Q — бросить. На E можно открыть кабинку и смыть воду. Шум отвлекает Равиля до начала погони.</p>'+
     '<p class="foot">У стены или дверного проёма зажми Alt или колёсико мыши и нажми A / D. Выглянув, ты тоже можешь попасться на глаза Равилю. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
     '<p class="foot">Мяч в спортзале · E — взять или поймать · ЛКМ или R — бросить · T — убрать или достать. Золотой прицел помогает попасть в кольцо. Равиль слышит отскоки.</p>'+
     '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить предмет из руки · Z — толкнуть напарника · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+

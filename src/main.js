@@ -121,6 +121,7 @@ function renderActors(g,p,viewer,dt,t){
       arms[i].rotation.x=(i===0?-1:1)*gait+(i===0?.85:0);
     }
     pigToy.carry(avatars[q.color],q,g.elapsed);
+    avatars[q.color].extraPockets.visible=core.hasSatchel(g,q);
     inventoryView.carry(avatars[q.color],q);
   }
   const m=g.enemy;
@@ -182,7 +183,9 @@ function journalText(g,p){
     g.sequenceRead?'команда проверила монитор охраны':'проверь монитор в охране';
   text.push('Тумблеры — '+sequence);
   text.push('<b>'+nextTask(g)+'</b>');
-  text.push('Tab — инвентарь　 1–9 — достать или убрать　 X — выбросить\nВыбери ключ или болторез и нажми E у замка.');
+  text.push('Tab — инвентарь　 1–9 — достать　 X — положить\nВыбери ключ или болторез и нажми E у замка.');
+  text.push('Зажми 8 и выбери находку мышью. Q — бросить. Шум отвлекает Равиля только до начала погони.');
+  text.push(core.hasSatchel(g,p)?'На тебе школьный ранец. U — снять, чтобы передать другу.':'В школе есть один ранец. Он даёт два дополнительных места.');
   if(g.photos.length===7)text.push(g.secret?'Снимки возвращены.':'Отнеси снимки к сцене.');
   text.push('F — фонарик　 B — батарейки　 ПКМ — вспышка (25%)');
   if(core.amount(p,'pig'))text.push('Резиновая свинка · G — убрать или достать · ЛКМ или R — сжать. Равиль слышит писк.');
@@ -225,7 +228,10 @@ function hud(g,p){
   $('task').textContent=objective(g);
   squad(g,p);
   $('battery').value=p.energy;$('stamina').value=p.stamina;
-  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.cellLimit;
+  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells;
+  const load=core.loadCount(p),capacity=core.capacity(g,p);
+  $('bagLabel').textContent='Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':'');
+  $('bagLabel').classList.toggle('full',load>=capacity);
   const teammate=core.pushTarget(g,p);
   $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
@@ -259,7 +265,7 @@ function hud(g,p){
 }
 function lookBy(horizontal,vertical){
   const p=myself();
-  if(!p||p.hp!=='up'||p.cam>=0||pin!==null||gameState.intro)return;
+  if(!p||p.hp!=='up'||p.cam>=0||pin!==null||gameState.intro||findWheel.active())return;
   if(p.hidden>=0){
     peekYaw=clamp(peekYaw+horizontal*.42,-.19,.19);
     peekPitch=clamp(peekPitch+vertical*.29,-.057,.057);
@@ -438,15 +444,20 @@ window.addEventListener('keydown',e=>{
   }
   if(!playing())return;
   if(['Tab','Space','KeyW','KeyS','KeyA','KeyD','KeyF','ControlLeft','ControlRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
-  if(e.repeat)return;keys.add(e.code);
+  if(e.repeat)return;
+  if(e.code==='KeyJ')findWheel.cancel();
+  if(findWheel.active()&&/^(?:Digit|Numpad|Key[EQXGTIBRUZ]|Space)/.test(e.code))return;
+  keys.add(e.code);
   const number=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
   if(number){
     const n=number[1];
-    if(myself().cam<0)command('slot'+n);
+    if(myself().cam<0&&n==='8')findWheel.begin(e.code);
+    else if(myself().cam<0)command('slot'+n);
     else if(n==='1'||n==='2')command(n==='1'?'west':'east');
     return;
   }
   switch(e.code){
+    case 'KeyU':if(!keys.has('KeyJ'))command('unpack');break;
     case 'KeyX':if(!keys.has('KeyJ'))command('drop');break;
     case 'KeyE':command('use');break;
     case 'KeyF':command('flash');break;
@@ -470,7 +481,11 @@ window.addEventListener('keydown',e=>{
     case 'KeyP':pause();break;
   }
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')skipHold=0;});
+window.addEventListener('keyup',e=>{
+  keys.delete(e.code);
+  findWheel.release(e.code);
+  if(e.code==='Space')skipHold=0;
+});
 function loseFocus(){
   keys.clear();
   if(playing()||lockTimer!==null)pause();
@@ -488,6 +503,7 @@ canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio()
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('mouseup',e=>{if(e.button===1)keys.delete('MiddleMouse');});
 canvas.addEventListener('mousedown',e=>{
+  if(findWheel.active()){e.preventDefault();return;}
   if(e.button===1&&playing()&&mouseLocked()&&pin===null){e.preventDefault();keys.add('MiddleMouse');return;}
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
   if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
@@ -497,11 +513,13 @@ canvas.addEventListener('mousedown',e=>{
 });
 canvas.addEventListener('mousemove',e=>{
   if(!mouseLocked()||!playing())return;
+  if(findWheel.move(e.movementX,e.movementY))return;
   const speed=.00052+options.sensitivity*.000043;
   lookBy(-e.movementX*speed,-e.movementY*speed);
 });
 window.addEventListener('wheel',e=>{
   if(playing()&&keys.has('KeyJ'))$('journal').scrollTop+=e.deltaY;
+  else if(playing())findWheel.scroll(e.deltaY);
 });
 window.addEventListener('resize',resize);
 resize();home();

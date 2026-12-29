@@ -16,7 +16,7 @@ function wait(g,t=.55){
 function face(g,p,q,kind,i){
   for(const distance of [1.18,1.43,.88,.62,.34,1.68])for(let n=0;n<24;n++){
     const yaw=n*Math.PI/12;
-    const pos={x:q.x+distance*Math.sin(yaw),z:q.z+distance*Math.cos(yaw),yaw,pitch:kind==='pickup'?-.9:-.2};
+    const pos={x:q.x+distance*Math.sin(yaw),z:q.z+distance*Math.cos(yaw),yaw,pitch:['pickup','satchel','find','note'].includes(kind)?-.86:-.2};
     if(core.overlap(pos,.31)||core.doorPanels(g).some(o=>core.inside(pos,o,.31)))continue;
     const a=core.prompt(g,{...p,...pos});
     if(a?.kind===kind&&(i===undefined||a.index===i)){Object.assign(p,pos);return a;}
@@ -191,4 +191,94 @@ test('Server retries cannot duplicate a dropped tool, a pickup or a lock impact'
   now+=600;const events=send(a).game.events;
   assert.equal(events.filter(e=>e.type==='lockImpact').length,1);
   assert.equal(g.locks.open[0],true);
+});
+
+test('Per-player capacity and battery caps follow difficulty, even with a satchel',()=>{
+  for(const [d,capacity,cells] of [[0,7,3],[1,5,2],[2,4,2],[3,3,1]]){
+    const g=start({d}),[p,q]=g.players;
+    assert.equal(core.capacity(g,p),capacity);
+    assert.equal(core.loadCount(p),0);
+    assert.equal(core.levels[d].cells,cells);
+    use(g,p,g.satchel,'satchel');
+    assert(core.hasSatchel(g,p));assert.equal(core.capacity(g,p),capacity+2);
+    assert.equal(core.capacity(g,q),capacity);
+    const stock=g.items.filter(o=>o.kind==='cell');
+    for(const o of stock.slice(0,cells+1))pick(g,p,o);
+    assert.equal(core.loadCount(p),cells);
+    assert.equal(core.amount(p,'cell'),cells);
+    assert(!stock[cells].taken);
+    pick(g,q,stock[cells]);assert(stock[cells].taken);
+    for(const kind of ['cutter','ball','pig','prop','prop','prop'].slice(0,capacity-cells))q.inventory.push({kind});
+    for(let i=1;i<cells;i++)q.inventory.push({kind:'cell'});
+    assert.equal(core.loadCount(q),capacity);
+  }
+});
+
+test('Full pack keeps the cutter, ball, pig and batteries in place, while quest items stay available',()=>{
+  const g=start({d:3}),[p,q]=g.players;
+  for(let i=0;i<3;i++)use(g,p,core.finds[i],'find',i);
+  assert.equal(core.loadCount(p),3);
+  const ball=g.ball,cell=g.items.find(o=>o.kind==='cell');
+  use(g,p,ball,'ball');assert.equal(g.ball,ball);assert(!core.amount(p,'ball'));
+  use(g,p,core.lockTools[2],'tool');assert(!g.locks.tools[2]);
+  pick(g,p,cell);assert(!cell.taken);
+  use(g,p,core.lockTools[0],'tool');use(g,p,core.lockTools[1],'tool');
+  use(g,p,core.guardKey,'key');
+  pick(g,p,g.items.find(o=>o.kind==='fuse'));use(g,p,core.photosAt[0],'photo');
+  use(g,p,core.notes[0],'note');
+  assert.equal(g.count,1);assert.equal(g.photos.length,1);assert.equal(p.read.length,1);
+  assert.equal(core.loadCount(p),3);assert.equal(p.inventory.length,8);
+  use(g,q,core.lockTools[2],'tool');
+  const cutter=drop(g,q,4);
+  use(g,p,cutter,'pickup');assert(g.drops.includes(cutter));
+  Object.assign(p,{x:-23.5,z:-46.34,yaw:-Math.PI/2,pitch:-.46});
+  const seq=g.seq;wait(g,1.2);
+  assert.equal(g.events.filter(e=>e.s>seq&&e.type==='info'&&e.id===p.id).length,1);assert(!p.pig);
+  core.act(g,p,'drop');wait(g,.36);assert.equal(p.equipped,'pig');assert.equal(core.loadCount(p),3);
+});
+
+test('Every satchel spawn is reachable. The stage pack is independent. Transfer needs enough space',()=>{
+  const locations=new Set();
+  for(let i=0;i<core.satchelSpots.length;i++){
+    const g=core.start(team,()=> (i+.5)/core.satchelSpots.length,{locks:true,d:3}),[p,q]=g.players;
+    assert.equal(g.satchel.owner,null);assert(!core.overlap(g.satchel,.42));
+    locations.add(core.zone(g.satchel));
+    assert(!['Архив','Медпункт'].includes(core.zone(g.satchel)));
+    use(g,p,core.pack,'pack');assert(!core.hasSatchel(g,p));
+    for(let j=0;j<3;j++)use(g,p,core.finds[j],'find',j);
+    use(g,p,g.satchel,'satchel');assert.equal(core.capacity(g,p),5);
+    use(g,p,core.lockTools[2],'tool');use(g,p,g.ball,'ball');assert.equal(core.loadCount(p),5);
+    core.act(g,p,'unpack');assert(core.hasSatchel(g,p));
+    Object.assign(p,{x:0,z:13,yaw:0,pitch:-.9});
+    core.act(g,p,'drop');core.act(g,p,'unpack');assert(core.hasSatchel(g,p));
+    core.act(g,p,'slot4');core.act(g,p,'drop');core.act(g,p,'unpack');
+    assert.equal(g.satchel.owner,null);assert.equal(core.capacity(g,p),3);
+    use(g,q,g.satchel,'satchel');assert(core.hasSatchel(g,q));assert.equal(core.capacity(g,q),5);
+  }
+  assert.equal(locations.size,core.satchelSpots.length);
+});
+
+test('One satchel per round, including simultaneous requests, retries, disconnect, death and escape',()=>{
+  const room=createRoom(),now=Date.now();
+  const a=roomRequest(room,{kind:'create'},now),b=roomRequest(room,{kind:'join'},now);
+  const send=(m,inputs=[],kind='sync')=>roomRequest(room,{secret:m.secret,kind,ready:true,version:room.version,inputs,round:room.round},now);
+  send(b,[],'ready');send(a,[],'start');send(a,[[1,'skip']]);send(b,[[1,'skip']]);
+  const g=room.game,[p,q]=g.players;
+  for(const u of [p,q])face(g,u,g.satchel,'satchel');
+  send(a,[[2,'use']]);send(b,[[2,'use']]);send(a,[[2,'use']]);
+  assert.equal(send(b).game.satchel.owner,a.id);
+  send(a,[],'leave');assert.equal(g.satchel.owner,null);
+  face(g,q,g.satchel,'satchel');send(b,[[3,'use']]);assert.equal(g.satchel.owner,b.id);
+  for(const end of ['death','escape']){
+    const round=start(),[owner,friend]=round.players;
+    use(round,owner,round.satchel,'satchel');
+    if(end==='death'){
+      owner.hp='down';owner.bleed=.25;wait(round,.1);assert(core.hasSatchel(round,owner));
+      wait(round,.21);assert.equal(owner.hp,'dead');
+    }else{
+      round.power=true;use(round,owner,core.exit,'exit');assert.equal(owner.hp,'out');
+    }
+    assert.equal(round.satchel.owner,null);
+    use(round,friend,round.satchel,'satchel');assert(core.hasSatchel(round,friend));
+  }
 });

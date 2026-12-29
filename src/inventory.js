@@ -155,42 +155,109 @@ const inventoryIcons=(()=>{
     cell:'<rect x="5" y="6" width="9" height="22" rx="2"/><rect x="18" y="6" width="9" height="22" rx="2"/><path d="M8 3h3m10 0h3M5 15h9m4 0h9M8 10h3m10 0h3"/>',
     fuse:'<g transform="rotate(-32 16 16)"><rect x="6" y="9" width="20" height="14" rx="2"/><path d="M2 14h4v4H2zm24 0h4v4h-4zM10 9v14m12-14v14m-5-11-3 4h4l-3 4"/></g>',
     photo:'<path d="M4 23 2 6l18-3M8 7l21 2-2 21-21-2zM7 22l20 2M9 19l7-6 7 8"/><circle cx="23" cy="14" r="1.5"/>',
+    satchel:'<path d="M12 6V3h8v3M5 26V13a11 8 0 0 1 22 0v13q0 3-3 3H8q-3 0-3-3Z"/><rect x="9" y="17" width="14" height="9" rx="2"/><path d="M12 12h8m-8 9h8"/>',
+    ball:'<circle cx="16" cy="16" r="13"/><path d="M7 7l18 18M25 7 7 25M15 3a14 14 0 0 0 14 14M3 15a14 14 0 0 1 14 14"/>',
+    note:'<path d="M6 3h15l5 5v21H6ZM20 3v6h6M10 14h12m-12 5h12m-12 5h8"/>',
+    clock:'<circle cx="16" cy="17" r="11"/><path d="M6 25 4 29m22-4 2 4M16 11v6l4 2M3 10Q1 2 10 3Zm26 0Q31 2 22 3Z"/>',
+    duck:'<path d="M3 17q5 3 10-1a7 7 0 1 1 13-6l4 2-5 3c6 7-1 13-10 13q-13 0-12-11z"/><path d="M10 21q4 5 9-1m2-11h.5"/>',
+    phone:'<g transform="rotate(18 16 16)"><rect x="8" y="2" width="16" height="28" rx="5"/><path d="M12 7h8v7h-8zm2 10h4m-6 4h.3m3.7 0h.3m3.7 0h.3M12 25h.3m3.7 0h.3m3.7 0h.3"/></g>',
+    slipper:'<path d="M4 21q5-1 10-9c2-5 8-7 12-4 6 6 2 13-5 14l-11 5q-8 1-6-6Zm0 1 12-5m-2-5q7-4 9 9m-12-6q7-3 9 7"/>',
+    tape:'<rect x="2" y="6" width="28" height="20" rx="2"/><circle cx="10" cy="15" r="3"/><circle cx="22" cy="15" r="3"/><path d="M7 26l2-4h14l2 4M13 15h6"/>',
+    mug:'<path d="M4 9v14q0 5 9 5t9-5V9m0 3h4q4 0 3 5t-7 5"/><ellipse cx="13" cy="9" rx="9" ry="3"/>',
     prop:'<path d="M4 13 16 6l12 7-12 7ZM4 13v11l12 6 12-6V13M16 20v10M10 10l12 7v5"/>',
     pig:'<path d="M7 11 5 5q6-1 8 3h6q2-4 8-3l-2 6c9 12-1 17-9 17S-2 23 7 11Z"/><rect x="10" y="16" width="12" height="8" rx="4"/><path d="M10 13h1m10 0h1m-8 7v.5m4-.5v.5"/>'
   };
-  return Object.fromEntries(core.slots.map(k=>[k,'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+shapes[k]+'</svg>']));
+  return Object.fromEntries(Object.keys(shapes).map(k=>[k,'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+shapes[k]+'</svg>']));
 })();
+const findIcon=item=>inventoryIcons[core.finds[item.id].type];
+function soundTag(item){
+  const level=core.noiseLevel(item);
+  const title=['','Тихо','Средне','Громко','Очень громко'][level];
+  return '<span class="loudness volume'+level+'"><i><b></b><b></b><b></b><b></b></i>'+title+'</span>';
+}
+function drawFindWheel(wheel,list,id){
+  const signature=list.map(o=>o.id).join(',')+':'+id;
+  if(wheel._signature===signature)return;
+  wheel._signature=signature;
+  const item=list.find(o=>o.id===id);
+  const titles={phone:'3310',clock:'Будильник',slipper:'Сменка',tape:'Кассета',duck:'Утка',mug:'Кружка'};
+  // Each sector subtends 120 degrees, with the first centred above the reticle.
+  const path='M 14.28 48.49 A 100 100 0 0 1 185.72 48.49 L 143.73 73.76 A 51 51 0 0 0 56.27 73.76 Z';
+  let arcs='',sectors='';
+  for(let i=0;i<core.propLimit;i++){
+    const o=list[i],state=!o?'empty':o.id===id?'chosen':'';
+    arcs+='<path d="'+path+'" transform="rotate('+i*120+' 100 100)" class="'+state+'"/>';
+    const title=o?titles[core.finds[o.id].type]:'Пусто';
+    sectors+='<div class="wedge pos'+i+' '+state+'">'+(o?findIcon(o):'')+'<span>'+title+'</span></div>';
+  }
+  wheel.innerHTML='<div class="dial"><svg viewBox="-3 -3 206 206" class="arcs"><circle cx="100" cy="100" r="102"/>'+
+    arcs+'</svg>'+sectors+'<div class="wheelCenter"><div class="tinyTitle">Находки</div><strong>'+core.itemTitle(item)+
+    '</strong>'+soundTag(item)+'</div></div><div class="wheelFoot">Выбери мышью или колёсиком<br><strong>Отпусти 8</strong>　Взять в руку</div>';
+}
+function bagContents(g,p,list,current,title,actions){
+  const used=core.loadCount(p),max=core.capacity(g,p),level=core.levels[g.d],boost=core.hasSatchel(g,p);
+  let pips='';
+  for(let i=0;i<max;i++)pips+='<i class="'+(i<used?'used ':'')+(i>=level.capacity?'extra':'')+'"></i>';
+  function slot(kind){
+    const count=kind==='note'?p.read.length:core.amount(p,kind);
+    const key=kind==='ball'?'T':kind==='note'?'J':core.slotFor(kind);
+    const label=({ball:'Мяч',note:'Записки'})[kind]||core.itemNames[kind];
+    const stack=kind==='cell'?count+'/'+level.cells:count>1?'×'+count:'';
+    return '<div class="packSlot '+kind+(count?' filled':'')+(p.equipped===kind?' equipped':'')+'"><b>'+key+
+      '</b>'+inventoryIcons[kind]+'<span>'+label+'</span>'+(stack?'<em>'+stack+'</em>':'')+'</div>';
+  }
+  const finds=Array.from({length:core.propLimit},(_,i)=>{
+    const item=list[i];
+    if(!item)return '<div class="findSlot empty">Свободно</div>';
+    const active=item===current;
+    return '<div class="findSlot'+(active?' equipped':'')+'">'+findIcon(item)+'<div>'+core.itemTitle(item)+
+      soundTag(item)+'</div>'+(active?'<b>8</b>':'')+'</div>';
+  }).join('');
+  return '<header>'+inventoryIcons.satchel+'<b>Инвентарь</b><div class="load '+(used===max?'full':'')+'">'+
+    '<div class="pips">'+pips+'</div>'+(used===max?'Заполнено':'Занято')+'　'+used+' / '+max+'</div></header>'+
+    '<div class="bagGroup">Снаряжение<span>'+(boost?'Ранец +2　·　U — снять':'Каждая вещь занимает место')+'</span></div>'+
+    '<div class="bagGrid gear">'+['cutter','cell','pig','ball'].map(slot).join('')+'</div>'+
+    '<div class="bagGroup">Для отвлечения　'+list.length+' / '+core.propLimit+'<span>Зажми 8 для выбора　·　Q — бросить</span></div>'+
+    '<div class="bagGrid distractions">'+finds+'</div>'+
+    '<div class="bagGroup">Для побега<span>Не занимают места</span></div>'+
+    '<div class="bagGrid mission">'+['director','med','guard','fuse','photo','note'].map(slot).join('')+'</div>'+
+    '<footer><strong>'+title+'</strong><span>'+(p.equipped?actions:'1–9, T · выбрать предмет')+'</span></footer>';
+}
 function drawInventory(g,p){
-  const quick=$('quick'),bag=$('inventory');
+  const quick=$('quick'),bag=$('inventory'),wheel=$('findWheel');
   const free=core.handsFree(p)&&pin===null&&$('journal').hidden;
   const holding=p.equipped==='ball',aimed=free&&holding&&core.aimingAtHoop(p);
   $('reticle').classList.toggle('onRim',aimed);
   const inspect=p.pig&&g.elapsed-p.pig.at<core.pig.ready;
-  const expanded=free&&keys.has('Tab')&&!inspect;
+  const selected=findWheel.active();
+  wheel.hidden=!selected;
+  const expanded=free&&keys.has('Tab')&&!inspect&&!selected;
   bag.hidden=!expanded;
-  quick.hidden=!free||expanded||inspect||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  quick.hidden=!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  if(selected){drawFindWheel(wheel,core.carriedFinds(p),selected.id);return;}
   if(quick.hidden&&bag.hidden)return;
   const node=expanded?bag:quick;
   const counts=core.slots.map(k=>core.amount(p,k));
-  const hasBall=!!core.amount(p,'ball');
   const current=p.inventory.findLast(o=>o.kind==='prop');
-  const signature=counts.join(',')+':'+p.equipped+':'+hasBall+':'+aimed+':'+current?.id;
+  const signature=[g.d,core.hasSatchel(g,p),core.amount(p,'ball'),counts.join(','),p.equipped,aimed,
+    current?.id,p.read.length,expanded?p.inventory.map(o=>o.id).join(','):''].join(':');
   if(node._signature===signature)return;
   node._signature=signature;
+  const hint={prop:counts[7]>1?'8 · зажать для выбора　 ':'',cell:'ЛКМ · зарядить　 ',pig:'ЛКМ · сжать　 '}[p.equipped];
+  const title=holding?'Мяч':p.equipped==='prop'?core.itemTitle(current):p.equipped?core.itemNames[p.equipped]:'Рука свободна';
+  const actions=holding?('ЛКМ / R · '+(aimed?'в кольцо':'бросить')+'　 T · убрать　 X · отпустить'):(hint||'')+'Q · бросить　 X · положить';
+  if(expanded){
+    node.innerHTML=bagContents(g,p,core.carriedFinds(p),current,title,actions);
+    return;
+  }
   const cells=core.slots.map((kind,i)=>{
     const count=counts[i],active=p.equipped===kind;
     const label=count?(kind==='prop'?core.itemTitle(current):core.itemNames[kind]):'Пусто';
-    const number=kind==='cell'?count+'/'+core.cellLimit:count>1?'×'+count:'';
+    const number=kind==='cell'?count+'/'+core.levels[g.d].cells:count>1?'×'+count:'';
+    const icon=kind==='prop'&&current?findIcon(current):inventoryIcons[kind];
     return '<div class="slot '+kind+(count?' filled':'')+(active?' equipped':'')+'" aria-label="'+(i+1)+' '+label+' '+number+'">'+
-      '<b>'+(i+1)+'</b>'+(count?inventoryIcons[kind]:'')+
-      (expanded?'<span>'+label+'</span>':'')+(count&&number?'<em>'+number+'</em>':'')+'</div>';
+      '<b>'+(i+1)+'</b>'+(count?icon:'')+(count&&number?'<em>'+number+'</em>':'')+'</div>';
   }).join('');
-  const hint={prop:counts[7]>1?'8 · сменить　 ЛКМ / ': 'ЛКМ / ',cell:'ЛКМ · зарядить　 ',pig:'ЛКМ · сжать　 '}[p.equipped];
-  const title=holding?'Мяч':p.equipped==='prop'?core.itemTitle(current):p.equipped?core.itemNames[p.equipped]:'Рука свободна';
-  const actions=holding?('ЛКМ / R · '+(aimed?'в кольцо':'бросить')+'　 T · убрать　 X · отпустить'):(hint||'')+'Q · бросить　 X · положить';
-  node.innerHTML=expanded?
-    '<header><b>Инвентарь</b><span>'+(hasBall?'T · Баскетбольный мяч　':'')+counts.filter(Boolean).length+' / 9</span></header><div class="pockets">'+cells+'</div>'+
-    '<footer><strong>'+title+'</strong>'+(p.equipped?actions:'1–9 · выбрать предмет')+'</footer>':
-    (p.equipped?'<div class="inHand"><strong>'+title+'</strong>　'+actions+'</div>':'')+
+  quick.innerHTML=(p.equipped?'<div class="inHand"><strong>'+title+'</strong>　'+actions+'</div>':'')+
     '<div class="pockets">'+cells+'</div>';
 }

@@ -153,9 +153,18 @@ const patch=texture(128,128,(c,w,h)=>{
  c.fillStyle='#fffaec';c.textAlign='center';c.font='bold 110px sans-serif';c.fillText(core.symbols[color],64,99);
 });
 panel(pack,0,.151,.152,.19,.187,0,patch,7);
+const extraPockets=part(pack,0,0,0);
+extraPockets.visible=false;
+for(const side of [-1,1]){
+  const x=side*.178;
+  garment(extraPockets,[[.032,.04,.05,.01,x],[.05,.058,.084,.01,x],
+    [.226,.053,.08,.01,x],[.248,.039,.068,.01,x]],0xe99d34,14,.62,.002,0);
+  box(extraPockets,x,.164,.093,.076,.026,.008,0xffe6aa);
+  box(extraPockets,x,.21,.091,.07,.009,.008,0x542a17);
+}
 const ground=pool(scene,0,.01,0,1.44,1.51);
 const lampLight=halo(person,-.31,1.1,-.38,.54,.54,0xffd791,.78);
-return {person,jacket,legs,arms,hands,ground,lampLight};
+return {person,jacket,legs,arms,hands,ground,lampLight,extraPockets};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();

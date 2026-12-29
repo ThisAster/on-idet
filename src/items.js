@@ -170,6 +170,38 @@ for(const s of [-1,1]){
 }
 box(bag,0,.8,0,.232,.036,.05,0x291e15);
 panel(bag,0,.549,.171,.293,.074,0,panelLabel('РАВИЛЬ','#191b1d','#bfb49e'));
+// Waxed ochre canvas, a double zipper and two reflective side pockets.
+const satchel=part(scene,0,0,0);
+const canvasGold=0xc78530,webbing=0x39271f;
+contact(satchel,0,0,.015,.64,.41);
+garment(satchel,[[.005,.177,.095],[.038,.222,.127],[.315,.223,.118],
+  [.44,.191,.116],[.497,.128,.081],[.51,.068,.046]],canvasGold,22,.58,.006,0);
+garment(satchel,[[.005,.18,.1],[.036,.227,.131],[.075,.225,.13]],webbing,22,.58,.002,0);
+garment(satchel,[[.073,.155,.05,.115],[.093,.186,.079,.114],[.247,.182,.078,.115],
+  [.268,.158,.047,.115]],0xe49c39,20,.48,.003,0);
+for(const side of [-1,1]){
+  const x=.21*side;
+  garment(satchel,[[.045,.044,.063,0,x],[.066,.071,.11,0,x],[.251,.065,.101,0,x],
+    [.294,.054,.083,0,x]],0xb46326,16,.55,.003,0);
+  cub(satchel,x,.218,.106,.096,.033,.01,0xffe6aa);
+  bar(satchel,[side*.109,.448,-.084],[side*.151,.212,-.196],.023,webbing);
+  bar(satchel,[side*.151,.212,-.196],[side*.18,.069,-.064],.021,webbing);
+  bar(satchel,[side*.062,.497,0],[side*.054,.568,0],.014,webbing);
+  bar(satchel,[side*.20,.269,.079],[side*.169,.411,.077],.007,webbing);
+  bar(satchel,[side*.169,.411,.077],[side*.091,.476,.072],.007,webbing);
+  cub(satchel,side*.124,.387,.111,.011,.061,.012,zinc,12);
+}
+bar(satchel,[-.054,.568,0],[.054,.568,0],.015,webbing);
+bar(satchel,[-.092,.476,.072],[.092,.476,.072],.007,webbing);
+cub(satchel,0,.228,.196,.31,.012,.008,webbing);
+cub(satchel,.11,.203,.203,.018,.052,.009,zinc,12);
+cub(satchel,0,.146,.196,.308,.038,.007,0xfceaba);
+const badge=texture(176,110,(c,w,h)=>{
+  c.fillStyle='#182a36';c.fillRect(0,0,w,h);c.lineWidth=4;c.strokeStyle='#ffdf86';
+  c.strokeRect(5,5,w-10,h-10);c.font='bold 82px Arial';c.fillStyle='#ffebb3';
+  c.textAlign='center';c.fillText('+2',w/2,84);patina(c,w,h);
+});
+panel(satchel,0,.344,.124,.164,.1,0,badge);
 const switchbox=part(scene,core.breaker.x,1.49,core.breaker.z,PI);
 box(switchbox,0,0,0,.579,.799,.15,0x445157);
 panel(switchbox,0,.279,.078,.514,.137,0,label);
@@ -210,6 +242,11 @@ const hints=Array.from({length:4},(_,i)=>{
   return prop;
 });
 return function renderPickups(g,time){
+  satchel.visible=g.satchel.owner===null;
+  if(satchel.visible){
+    satchel.position.set(g.satchel.x,core.groundY(g.satchel)+(g.satchel.z>=26?.055:0),g.satchel.z);
+    satchel.rotation.y=g.satchel.turn;
+  }
   for(const list of Object.values(goods))for(const item of list)item.visible=false;
   gallery.forEach((photo,i)=>photo.visible=core.photoAvailable(g,i));
   if(g.elapsed<lastRound||!g.elapsed){lastDigit=0;reflectedUntil=0;}

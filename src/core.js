@@ -215,7 +215,16 @@ function schoolCore() {
   findAt('duck',-21,28.5,-1.8);
   const itemTitle=item=>item.kind==='prop'?treasures[finds[item.id].type][0]:itemNames[item.kind];
   for(const tool of lockTools)itemNames[tool.kind]=tool.name;
-  const cellLimit=2;
+  const propLimit=3;
+  const bulky=new Set(['cell','cutter','prop','pig','ball']);
+  const loadCount=p=>p.inventory.reduce((n,item)=>n+bulky.has(item.kind),0);
+  const hasSatchel=(g,p)=>g.satchel.owner!=null&&g.satchel.owner===p.id;
+  const capacity=(g,p)=>levels[g.d].capacity+(hasSatchel(g,p)?2:0);
+  const carriedFinds=p=>p.inventory.filter(o=>o.kind==='prop').sort((a,b)=>a.id-b.id);
+  function noiseLevel(item){
+    const radius=treasures[finds[item.id].type][1];
+    return radius<=14?1:radius<=21?2:radius<=32?3:4;
+  }
   const slotFor=kind=>slots.indexOf(kind)+1;
   const amount=(p,kind)=>p.inventory.reduce((n,o)=>n+(o.kind===kind),0);
   const inHand=(p,kind)=>p.equipped===kind&&amount(p,kind)>0;
@@ -431,13 +440,18 @@ function schoolCore() {
   // Distances are in metres, all time values in seconds. The host simulates
   // the same rules as solo. Only the result of a random choice crosses the wire.
   const levels=[
-    {title:'Лёгкий',patrol:1.30,hunt:2.1,final:4.3,hearing:.75,charge:240,save:45,black:[240,360]},
-    {title:'Обычный',patrol:1.55,hunt:2.45,final:4.7,hearing:1,charge:180,save:32,black:[120,240]},
-    {title:'Сложный',patrol:1.85,hunt:2.95,final:5.15,hearing:1.25,charge:120,save:25,black:[90,120],rush:6,duration:1,cool:30},
-    {title:'Кошмар',patrol:2.10,hunt:3.5,final:6,hearing:1.5,charge:90,save:20,black:[60,90],rush:7,duration:1.5,cool:20}
+    {title:'Лёгкий',capacity:7,cells:3,patrol:1.30,hunt:2.1,final:4.3,hearing:.75,charge:240,save:45,black:[240,360]},
+    {title:'Обычный',capacity:5,cells:2,patrol:1.55,hunt:2.45,final:4.7,hearing:1,charge:180,save:32,black:[120,240]},
+    {title:'Сложный',capacity:4,cells:2,patrol:1.85,hunt:2.95,final:5.15,hearing:1.25,charge:120,save:25,black:[90,120],rush:6,duration:1,cool:30},
+    {title:'Кошмар',capacity:3,cells:1,patrol:2.10,hunt:3.5,final:6,hearing:1.5,charge:90,save:20,black:[60,90],rush:7,duration:1.5,cool:20}
   ];
   const photosAt=Array.from({length:7},(_,i)=>({x:22.5+1.3*i,z:-48.9}));
   const pack={x:0,z:-45},radio={x:16.5,z:-47.6},breaker={x:-23.55,z:16.98};
+  // The wearable satchel is separate from the story prop on the stage.
+  const satchelSpots=[
+    [-25.85,3.62,2.4],[-23.9,-12.56,.46],[7.49,-12.79,-.56],[15.4,1.9,-1.7],
+    [17.95,13.4,-1.35],[-6.1,-43.98,1.03],[24.95,-40.2,2.84],[28.65,8.48,-1.42]
+  ].map(([x,z,turn])=>({x,z,turn}));
   const guardKey={x:-5.62,z:13.33};
   // The pig sits on the blanket of the east cot in the infirmary. Each
   // player discovers it separately, including in a shared room.
@@ -529,6 +543,7 @@ function schoolCore() {
     const [x,z]=select(spawn.filter(([x,z])=>!overlap({x,z},.32)&&
       (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g))));
     Object.assign(g.enemy,{x,z});
+    g.satchel={...select(satchelSpots),owner:null};
     return g;
   }
   function emit(g,type,at,id,value){
@@ -692,10 +707,22 @@ function schoolCore() {
       else equip(p,null);
       return;
     }
-    if(kind==='prop'&&p.equipped===kind&&amount(p,kind)>1){
-      const [last]=p.inventory.splice(p.inventory.findLastIndex(o=>o.kind===kind),1);
-      p.inventory.unshift(last);
-    }else equip(p,p.equipped===kind?null:kind);
+    equip(p,p.equipped===kind&&kind!=='prop'?null:kind);
+  }
+  function selectFind(g,p,key){
+    if(!handsFree(p)||p.pig&&g.elapsed-p.pig.at<pig.ready)return;
+    const current=p.inventory.findLast(o=>o.kind==='prop');
+    if(!current)return;
+    let id;
+    if(key==='nextFind'||key==='prevFind'){
+      const list=carriedFinds(p);
+      id=list[(list.indexOf(current)+(key==='nextFind'?1:-1)+list.length)%list.length].id;
+    }else id=Number(key.slice(4));
+    // The last item of a kind is the one drawn, thrown or put down.
+    const i=p.inventory.findIndex(o=>o.kind==='prop'&&o.id===id);
+    if(i<0)return;
+    p.inventory.push(p.inventory.splice(i,1)[0]);
+    equip(p,'prop');
   }
   function takeOne(p,kind){
     const i=p.inventory.findLastIndex(o=>o.kind===kind);
@@ -710,13 +737,19 @@ function schoolCore() {
       if(q.equipped===kind)equip(q,null);
     }
   }
-  function full(p,kind){
-    return kind==='cell'&&amount(p,kind)>=cellLimit||kind==='pig'&&amount(p,kind)>0;
+  function refusal(g,p,kind){
+    if(!bulky.has(kind))return '';
+    const cells=levels[g.d].cells;
+    if(kind==='cell'&&amount(p,kind)>=cells)return 'Запас полон · максимум '+cells+(cells===1?' комплект':' комплекта');
+    if(kind==='prop'&&amount(p,kind)>=propLimit)return 'Уже есть '+propLimit+' находки · выбери одну на 8 и положи на X';
+    if(kind==='pig'&&amount(p,kind))return 'Свинка уже у тебя';
+    return loadCount(p)>=capacity(g,p)?'Нет места · Tab — инвентарь, X — положить предмет':'';
   }
   function collect(g,p,item,fromFloor=false){
     const {kind}=item;
-    if(full(p,kind)){
-      emit(g,'info',p,p.id,kind==='cell'?'Запас полон · максимум '+cellLimit+' комплекта':'Свинка уже у тебя');
+    const reason=refusal(g,p,kind);
+    if(reason){
+      emit(g,'info',p,p.id,reason);
       return false;
     }
     p.inventory.push(item);
@@ -726,6 +759,7 @@ function schoolCore() {
         g.count++;emit(g,'fuse',p,p.id,g.count);break;
       case 'photo':
         g.photos.push(item.photo);emit(g,'photo',p,p.id,item.photo);break;
+      case 'ball':equip(p,'ball');break;
       case 'pig':
         p.pig??={at:g.elapsed,press:-1,count:0};
         equip(p,'pig');break;
@@ -733,7 +767,7 @@ function schoolCore() {
         equip(p,'prop');
         if(!p.triedThrow){
           p.triedThrow=true;
-          emit(g,'info',p,p.id,'Брось находку на Q, пока Равиль тебя не заметил. Клавиша 8 меняет находки.');
+          emit(g,'info',p,p.id,'Зажми 8 для выбора. Брось на Q, пока Равиль тебя не заметил.');
         }
         break;
       default:
@@ -752,6 +786,7 @@ function schoolCore() {
         const q={x:p.x-radius*Math.sin(a),z:p.z-radius*Math.cos(a)};
         if(!onMap(q)||solid.some(b=>hit(p,q,b,.19))||panels.some(b=>hit(p,q,b,.19)))continue;
         if(sites.some(b=>!b.y&&Math.abs(q.x-b.x)<.47&&Math.abs(q.z-b.z)<.38))continue;
+        if(g.satchel.owner===null&&dist(q,g.satchel)<.48)continue;
         if(!g.drops.some(o=>dist(o,q)<.405))return q;
       }
     }
@@ -773,8 +808,17 @@ function schoolCore() {
     }
     g.drops.push(o);
   }
+  function removeSatchel(g,p){
+    if(!hasSatchel(g,p))return;
+    if(loadCount(p)>levels[g.d].capacity){
+      emit(g,'info',p,p.id,'Чтобы снять ранец, оставь не больше '+levels[g.d].capacity+' вещей');
+      return;
+    }
+    Object.assign(g.satchel,dropSpot(g,p),{owner:null,turn:p.yaw});
+  }
   function spill(g,p){
     while(p.inventory.length)dropOne(g,p,p.inventory.at(-1).kind);
+    removeSatchel(g,p);
   }
 
   // There is one basketball per room. It lives either here or in exactly
@@ -947,11 +991,13 @@ function schoolCore() {
   }
   function discoverPig(g,p,dt){
     if(p.pig)return;
-    if(!seesPig(g,p)){delete p.pigFocus;return;}
+    if(!seesPig(g,p)){delete p.pigFocus;delete p.pigFull;return;}
     p.pigFocus=(p.pigFocus||0)+dt;
     if(p.pigFocus<.25)return;
+    if(p.pigFull&&refusal(g,p,'pig'))return;
     delete p.pigFocus;
-    collect(g,p,{kind:'pig'});
+    if(!collect(g,p,{kind:'pig'}))p.pigFull=true;
+    else delete p.pigFull;
   }
   function usePig(g,p,key){
     const toy=p.pig;
@@ -977,15 +1023,16 @@ function schoolCore() {
       if(len>range)return;
       const aim=-((point.x-p.x)*Math.sin(p.yaw)+(point.z-p.z)*Math.cos(p.yaw))/Math.max(.001,len);
       if(aim<.15&&len>1.17)return;
-      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall'].includes(kind);
+      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel'].includes(kind);
       if(pickup&&len>.42&&aim<.7)return;
       if(walls.some(o=>hit(p,point,o))||panes.some(o=>hit(p,point,o))||
         doorPanels(g).some(o=>o!==point&&doors[o.index]!==point&&!(kind==='stall'&&o.stall===index)&&hit(p,point,o)))return;
       if(kind==='revive'&&blocked(p,point,g))return;
       if(pickup&&props.some(o=>o.tall&&!inside(point,o,.04)&&hit(p,point,o)))return;
       let value=len-1.6*aim;
-      if(kind==='find'){
-        const error=Math.abs(p.pitch-Math.atan2(point.y+.09-eyeY(p),len));
+      if(kind==='find'||kind==='satchel'){
+        const height=kind==='satchel'?groundY(point)+.23:point.y+.09;
+        const error=Math.abs(p.pitch-Math.atan2(height-eyeY(p),len));
         if(error>.68||p.pitch>-.18)return;
         value+=error*2-.5;
       }else if(kind==='flush'){
@@ -1001,10 +1048,8 @@ function schoolCore() {
         const height=floorY(p)+(p.crouch?1.05:1.595)-groundY(point);
         const error=Math.abs(p.pitch+Math.atan2(height,len));
         value=2.8*(1-aim)+2*error-2.45+clamp((p.pitch+.68)*9,0,2.1);
-        if(full(p,point.item.kind))value+=3;
       }else if(kind==='take'||kind==='open'){
         value+=1-aim;
-        if(kind==='take'&&full(p,point.kind))value+=3;
       }
       else if(kind==='door'&&g.open[index])value+=.43;
       else if(kind==='revive')value-=4;
@@ -1013,9 +1058,14 @@ function schoolCore() {
         // Favour a page under the reticle without stealing the other actions.
         value+=p.pitch<-.32?2*(1-aim)-.43:point.support.type==='monitor'?1.1:.24;
       }
+      const itemKind=kind==='pickup'?point.item.kind:kind==='find'?'prop':kind==='ball'?'ball':
+        kind==='take'||kind==='tool'?point.kind:null;
+      const reason=itemKind&&refusal(g,p,itemKind);
+      if(reason){value+=3;label=reason;}
       if(value<score){score=value;best={kind,index,label};}
     }
     g.players.forEach((q,i)=>{if(q.hp==='down')near(q,'revive',i,'Помочь · '+q.name,2.4)});
+    if(g.satchel.owner===null)near(g.satchel,'satchel',0,'Надеть школьный ранец · +2 места',1.88);
     if(!(p.pig&&g.elapsed-p.pig.at<pig.ready))finds.forEach((o,i)=>{
       if(!g.picked[i])near(o,'find',i,'Взять · '+treasures[o.type][0],1.92);
     });
@@ -1038,12 +1088,11 @@ function schoolCore() {
     });
     g.items.forEach((o,i)=>{
       if(o.taken||sites[o.site].caseType!=='tray'&&g.opened[o.site]===undefined)return;
-      near(o,'take',i,o.kind==='fuse'?'Взять предохранитель':full(p,'cell')?'Батарейки · запас полон':'Забрать батарейки',1.8);
+      near(o,'take',i,o.kind==='fuse'?'Взять предохранитель':'Забрать батарейки',1.8);
     });
     g.drops.forEach((o,i)=>{
       if(o.air||!o.thrown&&g.elapsed<o.at+dropTime)return;
-      const kind=o.item.kind;
-      near(o,'pickup',i,(full(p,kind)?'Нет места · ':'Поднять · ')+itemTitle(o.item),1.85);
+      near(o,'pickup',i,'Поднять · '+itemTitle(o.item),1.85);
     });
     notes.forEach((o,i)=>near(o,'note',i,'Прочитать · '+o.title,1.66));
     photosAt.forEach((pt,i)=>{if(photoAvailable(g,i))near(pt,'photo',i,'Взять фотографию',2);});
@@ -1152,6 +1201,11 @@ function schoolCore() {
       return;
     }
     if(/^slot[0-9]$/.test(key)){selectSlot(g,p,+key[4]);return;}
+    if(/^find\d{1,2}$/.test(key)||key==='nextFind'||key==='prevFind'){selectFind(g,p,key);return;}
+    if(key==='unpack'){
+      if(handsFree(p)&&!(p.pig&&g.elapsed-p.pig.at<pig.ready))removeSatchel(g,p);
+      return;
+    }
     if(key==='push'){shove(g,p);return;}
     if(key==='drop'||key==='throw'){
       if(!handsFree(p)||p.pig&&g.elapsed-p.pig.at<pig.ready)return;
@@ -1203,11 +1257,18 @@ function schoolCore() {
           distract(g,{x:s.x-.68*s.side,z:s.z},30);
         }
         break;
+      case 'satchel':
+        if(g.satchel.owner===null){
+          g.satchel.owner=p.id;
+          info('Школьный ранец · +2 места. Снять на U, чтобы передать другу.');
+        }
+        break;
       case 'find':
         if(!g.picked[i]&&collect(g,p,{kind:'prop',id:i}))g.picked[i]=true;
         break;
       case 'ball':
-        g.ball=null;p.inventory.push({kind:'ball'});equip(p,'ball');
+        if(!collect(g,p,{kind:'ball'}))break;
+        g.ball=null;
         if(!p.triedBall){
           p.triedBall=true;
           info('Наведи прицел на кольцо. Когда он станет золотым, бросай на ЛКМ или R.');
@@ -1515,7 +1576,8 @@ function schoolCore() {
   }
   return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,props,lockers,control,exit,terminal,notes,palette,symbols,
     levels,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
-    slots,slotFor,itemNames,amount,cellLimit,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
+    slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
+    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
