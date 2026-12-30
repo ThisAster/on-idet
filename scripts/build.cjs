@@ -11,7 +11,7 @@ const faces = Array.from({length: 7}, (_, i) =>
   'data:image/jpeg;base64,' + media('faces/' + (i + 1) + '.jpg'));
 const portraits = ['01-stare','02-grin','03-signal','04-scream'].map(name =>
   'data:image/webp;base64,' + media('portraits/' + name + '.webp'));
-const modules = ['core', 'raster', 'materials', 'torches', 'school', 'figures', 'items', 'basketball', 'finds', 'locks', 'sound', 'ui', 'transport', 'net', 'voice', 'cinema', 'pig', 'inventory', 'main'];
+const modules = ['core', 'raster', 'materials', 'torches', 'school', 'figures', 'ravil', 'items', 'basketball', 'finds', 'locks', 'sound', 'ui', 'transport', 'net', 'voice', 'cinema', 'pig', 'inventory', 'main'];
 const source = modules.map(name => text('src/' + name + '.js')).join('\n')
   .replace('INCLUDE_PORTRAITS', () => JSON.stringify(portraits))
   .replace('INCLUDE_CLIPS', () => JSON.stringify(clips))

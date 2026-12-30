@@ -125,31 +125,7 @@ function renderActors(g,p,viewer,dt,t){
     inventoryView.carry(avatars[q.color],q);
   }
   const cam=camera.position;
-  for(const [i,{normal,signal,shadow,smile}] of hunters.entries()){
-    const m=g.enemies[i],phase=t+i*1.94;
-    normal.visible=!!m&&!surveillance;
-    signal.visible=!!m&&surveillance;
-    shadow.visible=!!m;
-    if(!m)continue;
-    smile.value=m.smile??(m.mode===2?1:0);
-    const face=surveillance?signal:normal;
-    const blend=dist(face.position,m)>2?1:1-Math.exp(-dt*23);
-    const pos=face.position;
-    pos.x+=(m.x-pos.x)*blend;pos.z+=(m.z-pos.z)*blend;
-    if(core.overlap(pos,.26)){pos.x=m.x;pos.z=m.z;}
-    // The face is wider than its collision centre. Float above the seat
-    // backs in the aisles and ease back down in open space.
-    let lift=0;
-    if(pos.z< -38&&Math.abs(pos.x)<10)for(const row of core.seats){
-      const clearance=Math.max(Math.abs(pos.x-row.x)-row.w/2,Math.abs(pos.z-row.z)-row.d/2);
-      lift=Math.max(lift,clamp((1.28-clearance)*2,0,1));
-    }
-    face.scale.setScalar(1-.15*lift);
-    pos.y=core.floorY(m)+(m.inspect?.wait?1.54:1.645)+.59*lift+Math.sin(phase*1.89)*.092;
-    face.lookAt(cam);
-    face.rotateZ(m.warning?.37:m.inspect?.wait?-.29:.047*Math.sin(phase*1.54));
-    shadow.position.set(pos.x,core.floorY(m)+.009,pos.z);
-  }
+  ravil.update(g,viewer,dt,t,options);
   phantom.visible=!!g.ghost;
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);

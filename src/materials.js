@@ -101,6 +101,7 @@ uniform sampler2D patina;
 uniform sampler2D decal;
 uniform sampler2D grinMap;
 uniform float smile;
+uniform vec2 fault;
 varying vec3 pos;
 varying vec3 norm;
 varying vec2 tex;
@@ -238,23 +239,39 @@ void main(){
   } else if(kind<5.5){
     base=texture2D(decal,tex).rgb*tint*(.81+.28*stain.r);
   } else if(kind<6.5){
-    base=texture2D(decal,tex).rgb;
+    // Displace a few scan lines inside this portrait only. Normal depth
+    // testing keeps the effect behind walls and other foreground objects.
+    vec2 sampleUV=tex;
+    float split=0.;
+    if(fault.x>0.){
+      float row=floor(tex.y*58.);
+      float noiseId=mod(row*row*7.+row*13.+fault.y*19.,71.);
+      if(noiseId<12.){
+        sampleUV.x+=(noiseId-5.5)*.021*fault.x;
+        split=.023*fault.x;
+      }
+    }
+    base=texture2D(decal,sampleUV).rgb;
     if(smile>0.){
       // Register the lips in local portrait UVs. Keep both eyes stationary.
       float s=smoothstep(0.,1.,smile);
-      vec2 uv=tex-vec2(.5,.263);
+      vec2 uv=sampleUV-vec2(.5,.263);
       float mouth=1.-smoothstep(.085,.225,length(uv*vec2(.72,1.3)));
       float pull=.062*pow(min(1.,abs(uv.x)*5.),2.);
       vec2 a=uv-vec2(0.,s*pull);
       a/=vec2(1.+s*.48,1.+s*1.35);
       vec2 b=vec2(a.x*1.48,a.y*2.35+pull);
-      vec3 lips=texture2D(decal,tex+(a-uv)*mouth).rgb;
-      vec3 teeth=texture2D(grinMap,tex+(b-uv)*mouth).rgb;
+      vec3 lips=texture2D(decal,sampleUV+(a-uv)*mouth).rgb;
+      vec3 teeth=texture2D(grinMap,sampleUV+(b-uv)*mouth).rgb;
       base=mix(lips,teeth,smoothstep(.15,.88,s)*smoothstep(.4,.55,1.-tex.y));
     }
-    shade=vec3(.52,.572,.635)+.14*shade;
+    if(split>0.){
+      base.r=texture2D(decal,sampleUV+vec2(split,0.)).r;
+      base.b=texture2D(decal,sampleUV-vec2(split,0.)).b;
+    }
+    shade=vec3(.78,.82,.89)+.14*shade;
     ao=.64+.36*smoothstep(.0,.3,min(1.-tex.y,tex.y));
-    torchPower*=.46;
+    torchPower*=.6;
   } else if(kind<7.5){
     base=texture2D(decal,tex).rgb;
     shade=vec3(1.);
@@ -306,7 +323,7 @@ const programs = new Map();
 function material(map=white) {
   if(!programs.has(map)) programs.set(map,new T.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment,
-    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
+    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.},fault:{value:new T.Vector2()}},
     extensions:{derivatives:true}
   }));
   return programs.get(map);

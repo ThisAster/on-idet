@@ -14,6 +14,7 @@ const screenEl=$('screen'),panelEl=$('panel');
 const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
+options.glitch??=options.flicker!==false&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const keys=new Set();
 let gameState=null,myId=1,screenName='main',network=null,lastEvent=0,deadAt=0;
 let yaw=0,pitch=0,hiddenUI=false,watch=0,walking=0,bob=0,total=0;
@@ -245,6 +246,7 @@ function settings(){
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
+    '<label class="formrow">Помехи на лицах Равиля<input type="checkbox" id="glitch"'+(options.glitch?' checked':'')+'></label>'+
     '<p class="foot">Tab — инвентарь · 1–9 — достать · 0 — убрать · X — положить рядом · E — подобрать или применить у двери. Один школьный ранец на команду даёт владельцу два места. U — снять ранец.</p>'+
     '<p class="foot">Удерживай 8 и выбери находку мышью или колёсиком. Отпусти 8, чтобы взять её в руку. Колёсико меняет находки в руке. ЛКМ или Q — бросить. На E можно открыть кабинку и смыть воду. Шум отвлекает Равиля до начала погони.</p>'+
     '<p class="foot">У края стены зажми колёсико мыши, чтобы выглянуть. Для выбора стороны удерживай колёсико или Alt вместе с A / D. Равиль может заметить твою голову. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
@@ -252,7 +254,7 @@ function settings(){
     '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить предмет из руки · Z — толкнуть напарника · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
     '<div class="inline">'+button('back','Готово',true)+fullscreenButton()+'</div>');
   $('quality').value=options.quality;
-  $('flicker').onchange=e=>{options.flicker=e.target.checked;save();};
+  for(const key of ['flicker','glitch'])$(key).onchange=e=>{options[key]=e.target.checked;save();};
   voice.panel();
   for(const key of ['sensitivity','volume','fov','quality']){
     $(key).oninput=e=>{

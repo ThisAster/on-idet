@@ -8,7 +8,7 @@ function rasterRenderer(surface){
   const eyeVec=new T.Vector3();
   const glows=[];
   let width,height,ratio=1,image,depth,pixels,tags,bases,focal,halfW,halfH,normalIndex;
-  let grin=null,smile=0,activeMap=null,activeTag=0,activeTint=0;
+  let grin=null,smile=0,activeFault=null,activeMap=null,activeTag=0,activeTint=0;
   const near=.035;
   function getTexture(map){
     const cached=textureCache.get(map);
@@ -73,8 +73,15 @@ function rasterRenderer(surface){
         let tint=activeTint;
         if(activeMap){
           const a=(1-b-c)*za;
-          const u=(a*au+b*buZ+c*cuZ)/inv;
+          let u=(a*au+b*buZ+c*cuZ)/inv,split=0;
           const v=(a*av+b*bvZ+c*cvZ)/inv;
+          if(activeFault?.x){
+            const line=Math.floor(v*58),id=(line*line*7+line*13+activeFault.y*19)%71;
+            if(id<12){
+              u+=(id-5.5)*.021*activeFault.x;
+              split=Math.round(.023*activeFault.x*activeMap.w);
+            }
+          }
           const col=Math.max(0,Math.min(activeMap.w-1,Math.floor(u*activeMap.w)));
           const row=Math.max(0,Math.min(activeMap.h-1,Math.floor((1-v)*activeMap.h)));
           const k=(row*activeMap.w+col)*4,data=activeMap.data;
@@ -87,6 +94,10 @@ function rasterRenderer(surface){
             const b=data[k+2]*(1-s)+grin.data[j+2]*s;
             tint=(r<<16)|(g<<8)|b;
           }else tint=data[k]<<16|data[k+1]<<8|data[k+2];
+          if(split){
+            const red=k+4*Math.min(split,activeMap.w-col-1),blue=k-4*Math.min(split,col);
+            tint=data[red]<<16|(tint&0xff00)|data[blue+2];
+          }
         }
         depth[at]=inv;bases[at]=tint;tags[at]=activeTag+normalIndex*16;
       }
@@ -111,7 +122,7 @@ function rasterRenderer(surface){
     view.multiplyMatrices(camera.matrixWorldInverse,object.matrixWorld);
     const e=view.elements,r=object.matrixWorld.elements;
     const a=geo.attributes,pos=a.position.array,uv=a.uv.array,n=a.normal.array;
-    let colors=geometryCache.get(geo);
+    let colors=geo.userData.ink||geometryCache.get(geo);
     if(!colors){
       colors=new Uint32Array(a.surface.count/3);
       const paint=a.paint.array;
@@ -123,6 +134,7 @@ function rasterRenderer(surface){
     }
     const dec=object.material.uniforms.decal.value;
     activeMap=dec===white?null:getTexture(dec);
+    activeFault=object.material.uniforms.fault?.value;
     smile=object.material.uniforms.smile?.value||0;
     grin=smile?getTexture(object.material.uniforms.grinMap.value):null;
     const kx=halfW/focal,ky=halfH/focal;
@@ -202,7 +214,7 @@ function rasterRenderer(surface){
           const beam=1-Math.min(1,Math.abs((x-z*.69)/4-Math.round((x-z*.69)/4))*3.2);
           spec=(.38*sky*beam+.15*cone+.06*pool*scale)*noise;
         }else if(kind===6){
-          ambient=.60;cone*=.43;f=1;cool=.03;warm*=.23;
+          ambient=.87;cone*=.56;f=1;cool=.03;warm*=.23;
         }else if(kind>=14){
           f=1;ambient=.78+(axis===2?.19:axis===3?-.20:0);warm=cool=cone=0;
         }else if(kind===13){
