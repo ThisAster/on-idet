@@ -165,6 +165,15 @@ function howTo(){
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
   setRules();
 }
+function refreshConnection(){
+  const el=$('roomLatency');
+  if(!el||!network?.timings?.length)return;
+  const {timings,ws}=network;
+  const last=timings.at(-1),now=performance.now();
+  const gap=Math.max(now-network.last,...timings.filter(t=>now-t.at<30000).map(t=>t.gap));
+  el.textContent=(ws?.readyState===1?'WebSocket':'HTTP')+' · Ответ '+Math.round(last.rtt)+
+    ' мс · Макс. пауза за 30 с '+Math.round(gap)+' мс';
+}
 function pause(){
   if(!playing()&&screenName!=='capture')return;
   if(network&&myself()?.lean&&playing()){
@@ -173,7 +182,9 @@ function pause(){
   }
   display('pause',tag(network?'Сетевой раунд продолжается':'Игра приостановлена')+'<h2>'+safeText(core.zone(myself()))+'</h2><nav>'+
       button('resume','Продолжить',true)+button('settings','Настройки и управление')+fullscreenButton()+
-      (network?'':button('begin','Начать заново'))+button('main','В главное меню')+'</nav>');
+      (network?'':button('begin','Начать заново'))+button('main','В главное меню')+'</nav>'+
+      (network?'<div class="foot" id="roomLatency"></div>':''));
+  if(network)refreshConnection();
 }
 function settings(){
   let html=tag('Настройки')+'<h2>Игра и звук</h2>';
@@ -336,7 +347,7 @@ screenEl.onclick=async e=>{
     case 'begin':startSolo();break;
     case 'create':case 'join':connect(id);break;
     case 'ready':case 'start':case 'lobby':
-      if(network)network.control=id;
+      if(network){network.control=id;wakeRoom(network);}
       break;
     case 'copy':{
       const url=location.origin+location.pathname+'#'+network.code;

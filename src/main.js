@@ -391,7 +391,7 @@ function cinematicFrame(g,dt){
       const voted=myself().skip||skipSent;
       skipHold=voted?1:keys.has('Space')?Math.min(1,skipHold+dt/.82):0;
       if(skipHold===1&&!voted){
-        if(network)queue.push([++inputNumber,'skip']);
+        if(network){queue.push([++inputNumber,'skip']);wakeRoom(network);}
         else core.act(g,myself(),'skip');
         skipSent=true;
       }

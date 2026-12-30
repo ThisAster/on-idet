@@ -597,7 +597,7 @@ function schoolCore() {
   }
   function talk(g,p,volume){
     p.voice=g.intro||g.end||!['up','down'].includes(p.hp)?0:[1,2,3].includes(volume)?volume:0;
-    p.voiceUntil=g.elapsed+.85;
+    p.voiceUntil=p.voice?g.elapsed+.85:0;
   }
   function lockerFront(index){
     const b=lockers[index];
@@ -666,6 +666,8 @@ function schoolCore() {
     const lean=safeLean(g,p,offset);
     return {x:p.x+lean*Math.cos(p.yaw),z:p.z-lean*Math.sin(p.yaw),lean};
   }
+  // Both ends limit the amount of unconfirmed movement, in seconds.
+  const movementWindow=1.5;
   function walk(g,p,input,dt,room=false){
     if(g.intro||p.hp!=='up'||g.end)return;
     p.held=input[6]?g.elapsed+.68:0;
@@ -1632,7 +1634,7 @@ function schoolCore() {
           alertPanel(g);emit(g,'restored',breaker);
         }
       }else p.restore=0;
-      p.moving=Math.max(0,p.moving-dt);p.safe-=dt;
+      p.moving=Math.max(0,p.moving-dt);p.safe=Math.max(0,p.safe-dt);
       if(!p.moving)p.run=false;
       p.jump=Math.max(0,p.jump-dt);
       p.stamina=clamp(p.stamina+dt*(p.run?-17:10),0,100);
@@ -1658,7 +1660,7 @@ function schoolCore() {
   return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,vision,props,lockers,control,exit,terminal,notes,palette,symbols,
     levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
-    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
+    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }

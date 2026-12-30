@@ -228,7 +228,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="keyGuide">Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
-<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 49f9d36a</div></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 8d2dc62d</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*
 The MIT License
@@ -864,7 +864,7 @@ function schoolCore() {
   }
   function talk(g,p,volume){
     p.voice=g.intro||g.end||!['up','down'].includes(p.hp)?0:[1,2,3].includes(volume)?volume:0;
-    p.voiceUntil=g.elapsed+.85;
+    p.voiceUntil=p.voice?g.elapsed+.85:0;
   }
   function lockerFront(index){
     const b=lockers[index];
@@ -933,6 +933,8 @@ function schoolCore() {
     const lean=safeLean(g,p,offset);
     return {x:p.x+lean*Math.cos(p.yaw),z:p.z-lean*Math.sin(p.yaw),lean};
   }
+  // Both ends limit the amount of unconfirmed movement, in seconds.
+  const movementWindow=1.5;
   function walk(g,p,input,dt,room=false){
     if(g.intro||p.hp!=='up'||g.end)return;
     p.held=input[6]?g.elapsed+.68:0;
@@ -1899,7 +1901,7 @@ function schoolCore() {
           alertPanel(g);emit(g,'restored',breaker);
         }
       }else p.restore=0;
-      p.moving=Math.max(0,p.moving-dt);p.safe-=dt;
+      p.moving=Math.max(0,p.moving-dt);p.safe=Math.max(0,p.safe-dt);
       if(!p.moving)p.run=false;
       p.jump=Math.max(0,p.jump-dt);
       p.stamina=clamp(p.stamina+dt*(p.run?-17:10),0,100);
@@ -1925,7 +1927,7 @@ function schoolCore() {
   return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,vision,props,lockers,control,exit,terminal,notes,palette,symbols,
     levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
-    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
+    hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
@@ -4982,6 +4984,15 @@ function howTo(){
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
   setRules();
 }
+function refreshConnection(){
+  const el=$('roomLatency');
+  if(!el||!network?.timings?.length)return;
+  const {timings,ws}=network;
+  const last=timings.at(-1),now=performance.now();
+  const gap=Math.max(now-network.last,...timings.filter(t=>now-t.at<30000).map(t=>t.gap));
+  el.textContent=(ws?.readyState===1?'WebSocket':'HTTP')+' · Ответ '+Math.round(last.rtt)+
+    ' мс · Макс. пауза за 30 с '+Math.round(gap)+' мс';
+}
 function pause(){
   if(!playing()&&screenName!=='capture')return;
   if(network&&myself()?.lean&&playing()){
@@ -4990,7 +5001,9 @@ function pause(){
   }
   display('pause',tag(network?'Сетевой раунд продолжается':'Игра приостановлена')+'<h2>'+safeText(core.zone(myself()))+'</h2><nav>'+
       button('resume','Продолжить',true)+button('settings','Настройки и управление')+fullscreenButton()+
-      (network?'':button('begin','Начать заново'))+button('main','В главное меню')+'</nav>');
+      (network?'':button('begin','Начать заново'))+button('main','В главное меню')+'</nav>'+
+      (network?'<div class="foot" id="roomLatency"></div>':''));
+  if(network)refreshConnection();
 }
 function settings(){
   let html=tag('Настройки')+'<h2>Игра и звук</h2>';
@@ -5153,7 +5166,7 @@ screenEl.onclick=async e=>{
     case 'begin':startSolo();break;
     case 'create':case 'join':connect(id);break;
     case 'ready':case 'start':case 'lobby':
-      if(network)network.control=id;
+      if(network){network.control=id;wakeRoom(network);}
       break;
     case 'copy':{
       const url=location.origin+location.pathname+'#'+network.code;
@@ -5164,8 +5177,36 @@ screenEl.onclick=async e=>{
   }
 };
 
+function decodeFrame(net,reply){
+  if(reply.error||reply.busy)return;
+  const patch=reply.changes;
+  if(!patch){
+    net.snapshot=reply.frame&&reply.game?{frame:reply.frame,round:reply.round,game:reply.game}:null;
+  }else{
+    const snapshot=net.snapshot;
+    if(!snapshot||snapshot.frame!==patch.base||snapshot.round!==reply.round){
+      net.snapshot=null;
+      throw Error('Missing room frame');
+    }
+    const game=snapshot.game;
+    function update(row,{_remove,...fields}){
+      for(const key of _remove||[])delete row[key];
+      Object.assign(row,fields);
+    }
+    update(game,patch.fields);
+    patch.players.forEach((v,i)=>update(game.players[i],v));
+    patch.enemies.forEach((v,i)=>update(game.enemies[i],v));
+    game.events=game.events.concat(patch.events).filter(e=>e.s>game.seq-20);
+    snapshot.frame=reply.frame;
+    delete reply.changes;
+  }
+  // Prediction, jump animation and interpolation mutate the displayed game.
+  // Keep the baseline independent so a predicted step is never applied twice.
+  if(net.snapshot)reply.game=structuredClone(net.snapshot.game);
+}
 // One flight at a time, retaining the game's existing input acknowledgements.
 async function roomExchange(net,msg,signal){
+  msg.base=net.snapshot?.frame||'';
   // Voice uses the existing authenticated request, including the HTTP fallback.
   // It is optional and a WebRTC failure must never stop the room's input loop.
   const audio=typeof voice==='undefined'?null:voice;
@@ -5178,7 +5219,8 @@ async function roomExchange(net,msg,signal){
     body=JSON.stringify(msg);
   }
   try{
-    const reply=await sendRoomPacket(net,body,signal);
+    const reply=await sendRoomPacket(net,body,signal,msg.kind==='sync'&&!!msg.secret);
+    decodeFrame(net,reply);
     if(audio&&network===net&&reply.voice&&!reply.error&&!reply.busy){
       try{audio.response(net,reply);}catch{}
     }
@@ -5188,7 +5230,7 @@ async function roomExchange(net,msg,signal){
     throw err;
   }
 }
-async function sendRoomPacket(net,body,signal){
+async function sendRoomPacket(net,body,signal,retryable){
   // The backup worker exposes the same protocol via POST only.
   if(!net.ws&&!location.hostname?.endsWith('.chatgpt.site')&&typeof WebSocket!=='undefined'&&performance.now()>=(net.retryWS||0)){
     const endpoint=new URL('/room',location.href);
@@ -5216,8 +5258,10 @@ async function sendRoomPacket(net,body,signal){
   if(signal.aborted||network!==net)throw Error('Cancelled');
   const ws=net.ws;
   if(ws?.readyState===1){
-    return new Promise((resolve,reject)=>{
+    const packet=new Promise((resolve,reject)=>{
+      const timer=retryable?setTimeout(failed,1150):null;
       function finish(){
+        clearTimeout(timer);
         signal.removeEventListener('abort',failed);
         ws.onmessage=ws.onclose=ws.onerror=null;
       }
@@ -5235,6 +5279,12 @@ async function sendRoomPacket(net,body,signal){
       };
       try{ws.send(body);}catch{failed();}
     });
+    try{return await packet;}
+    catch(err){
+      // Only authenticated syncs are retried. The same input IDs make
+      // this safe even if just the answer was lost. Never retry a join.
+      if(!retryable||signal.aborted||network!==net)throw err;
+    }
   }
   const reply=await fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},body,signal});
   if(!reply.ok)throw Error('HTTP '+reply.status);
@@ -5245,12 +5295,13 @@ function disconnect(){
   voice.close();
   const net=network;network=null;
   clearTimeout(packetTimer);
-  activeController?.abort();
   if(net?.secret){
     const body=JSON.stringify({kind:'leave',code:net.code,secret:net.secret});
-    if(net.ws?.readyState===1)net.ws.send(body);
+    if(!net.inFlight&&net.ws?.readyState===1)net.ws.send(body);
     else fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
   }
+  activeController?.abort();
+  queue=[];
   net?.ws?.close();
 }
 function connect(kind){
@@ -5291,6 +5342,12 @@ function updateJumps(net,g,now){
     if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
   }
 }
+function wakeRoom(net){
+  if(!net.secret)return;
+  if(net.inFlight){net.urgent=true;return;}
+  clearTimeout(packetTimer);
+  packetTimer=setTimeout(()=>poll(net),0);
+}
 function command(key){
   if(!playing())return;
   if(network){
@@ -5302,20 +5359,30 @@ function command(key){
       p.jump=core.jumpDuration;p.lean=0;
     }
     queue.push([++inputNumber,key]);
+    wakeRoom(network);
   }
   else core.act(gameState,myself(),key);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
 function predict(g,p,input,dt){
+  if(!network)return core.walk(g,p,input,dt);
+  // Stop extrapolating during a long outage instead of sending the player
+  // several rooms ahead and then throwing away their oldest inputs.
+  const pending=network.pendingTime||0;
+  dt=Math.min(dt,core.movementWindow-pending);
+  if(dt<=1e-7||queue.length>=180){
+    if(!network.waiting)showNotice('Ждём ответ сервера…',1.5);
+    network.waiting=true;
+    return;
+  }
+  network.pendingTime=pending+dt;
   core.walk(g,p,input,dt);
-  if(!network)return;
   const previous=queue.at(-1);
   if(previous&&previous[0]>network.sent&&typeof previous[1]==='number'&&previous[1]+dt<.13&&
     input.every((x,i)=>previous[i+2]===x)){
     previous[1]+=dt;return;
   }
   queue.push([++inputNumber,dt,...input]);
-  if(queue.length>180)queue.shift();
 }
 function applyReply(net,response){
   if(network!==net)return;
@@ -5326,14 +5393,23 @@ function applyReply(net,response){
   }
   if(response.busy)return;
   const roundChanged=net.round!==response.round;
-  Object.assign(net,{last:performance.now(),members:response.members,code:response.code,secret:response.secret,round:response.round});
+  const now=performance.now();
+  if(roundChanged||!response.game)net.timings=[];
+  else if(Number.isFinite(net.started)&&net.last){
+    const timings=net.timings??=[];
+    timings.push({at:now,rtt:now-net.started,gap:now-net.last});
+    while(timings[0].at<now-30000)timings.shift();
+  }
+  Object.assign(net,{last:now,members:response.members,code:response.code,secret:response.secret,round:response.round});
+  if(screenName==='pause')refreshConnection();
   myId=response.id;
   net.version=response.version||0;
   net.settings=response.settings||{d:1};
   if(!response.game){
-    gameState=null;net.sent=0;lobby();return;
+    gameState=null;net.sent=net.pendingTime=0;queue=[];lobby();return;
   }
   if(!gameState||roundChanged){
+    net.sent=net.pendingTime=0;
     net.jumps=new Map();
     syncJumps(net,response.game,net.last);
     enter(response.game);
@@ -5343,8 +5419,12 @@ function applyReply(net,response){
   gameState=response.game;
   syncJumps(net,gameState,net.last);
   const p=myself();
-  queue=queue.filter(q=>q[0]>p.ack);
-  if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);
+  queue=gameState.end?[]:queue.filter(q=>q[0]>p.ack);
+  net.pendingTime=0;net.waiting=false;
+  for(const [,dt,...input] of queue)if(typeof dt==='number'){
+    net.pendingTime+=dt;
+    core.walk(gameState,p,input,dt);
+  }
   // Retain the rendered pose across full state replacements. The local
   // camera follows held keys, peers interpolate to the latest server pose.
   for(const q of gameState.players){
@@ -5357,7 +5437,10 @@ function applyReply(net,response){
   net.host=net.members[0]?.id;
 }
 async function poll(net){
-  if(network!==net)return;
+  if(network!==net||net.inFlight)return;
+  const started=net.started=performance.now();
+  net.inFlight=true;net.urgent=false;
+  let backoff=false;
   const kind=net.control||'sync';
   net.control='';
   const msg={kind,secret:net.secret,code:net.code,round:net.round,inputs:queue.slice(0,96)};
@@ -5366,26 +5449,34 @@ async function poll(net){
   if(settings){msg.settings=settings;net.pendingSettings=null;}
   if(kind==='ready')msg.ready=!net.members.find(m=>m.id===myId).ready;
   if(!net.secret)Object.assign(msg,{name:options.name,color:options.color});
-  net.sent=inputNumber;
+  net.sent=msg.inputs.at(-1)?.[0]??inputNumber;
   const controller=activeController=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),6500);
+  const timeout=setTimeout(()=>controller.abort(),net.secret&&kind==='sync'?3200:6500);
   try{
     const response=await roomExchange(net,msg,controller.signal);
+    backoff=!!response.busy;
     if(response.busy&&settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(response.busy&&!net.control)net.control=kind;
     applyReply(net,response);
   }catch{
     if(network!==net)return;
+    backoff=true;
     if(!net.secret||performance.now()-net.last>16500){
       disconnect();gameState=null;online();status('Нет связи с игровым сервером. Открой сайт и проверь соединение.');return;
     }
     if(settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(!net.control&&kind!=='ready')net.control=kind;
     if(gameState)showNotice('Восстанавливаем связь с комнатой…',2);
-  }finally{clearTimeout(timeout);}
+  }finally{clearTimeout(timeout);net.inFlight=false;}
   if(network===net){
     const active=gameState&&!gameState.end;
-    packetTimer=setTimeout(()=>poll(net),net.control?5:active?(net.ws?.readyState===1?64+Math.random()*31:390):520);
+    const urgent=net.control||net.urgent||queue.length>96;
+    // Include the round trip in the interval. Jitter prevents a group of
+    // HTTP clients from repeatedly competing for the same database write.
+    const period=net.ws?.readyState===1?75:location.hostname.endsWith('.chatgpt.site')?370:155;
+    const delay=backoff?80+Math.random()*100:urgent?5:active?
+      Math.max(12,period+Math.random()*18-(performance.now()-started)):520;
+    packetTimer=setTimeout(()=>poll(net),delay);
   }
 }
 window.addEventListener('pagehide',disconnect);
@@ -7450,7 +7541,7 @@ function cinematicFrame(g,dt){
       const voted=myself().skip||skipSent;
       skipHold=voted?1:keys.has('Space')?Math.min(1,skipHold+dt/.82):0;
       if(skipHold===1&&!voted){
-        if(network)queue.push([++inputNumber,'skip']);
+        if(network){queue.push([++inputNumber,'skip']);wakeRoom(network);}
         else core.act(g,myself(),'skip');
         skipSent=true;
       }

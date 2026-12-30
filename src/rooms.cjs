@@ -9,6 +9,48 @@ function token(n){
 function createRoom(){
   return {code:token(6),settings:{d:1},version:0,members:[],serial:0,round:0,game:null,tick:Date.now()};
 }
+// Cache only the last *filtered* view sent to a member. The member's
+// current frame ID survives a worker restart, the optional cache need not.
+// Neither a client-supplied ID nor a room code can select another view.
+const frames=new Map();
+function changed(row,prior,next){
+  const fields={};
+  for(const key of Object.keys(row)){
+    const v=row[key];
+    if(v===undefined)continue;
+    // Inventories, doors, etc. mutate in place between requests.
+    const value=typeof v==='object'||typeof v==='string'?JSON.stringify(v):v;
+    next[key]=value;
+    if(prior&&prior[key]!==value)fields[key]=v;
+  }
+  if(prior)for(const key of Object.keys(prior)){
+    if(!Object.hasOwn(next,key))(fields._remove??=[]).push(key);
+  }
+  return fields;
+}
+function encodeFrame(member,base,reply){
+  const cached=frames.get(member.frame);
+  frames.delete(member.frame);
+  const game=reply.game;
+  if(!game){delete member.frame;return;}
+  // AI navigation and search history are only used by the server.
+  game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen})=>
+    ({x,z,mode,smile,warning,inspect,quiet,target,state,seen}));
+  const {players,enemies,events,...world}=game;
+  const roster=players.map(p=>p.id).join(',');
+  const last=cached&&member.frame===base&&cached.round===reply.round&&cached.roster===roster?cached:null;
+  const next={round:reply.round,roster,world:{},players:[],enemies:[],seq:game.seq};
+  const fields=changed(world,last?.world,next.world);
+  const rows=(key,actors)=>actors.map((actor,i)=>changed(actor,last?.[key][i],next[key][i]={}));
+  const people=rows('players',players),hunters=rows('enemies',enemies);
+  if(last){
+    delete reply.game;
+    reply.changes={base,fields,players:people,enemies:hunters,events:events.filter(e=>e.s>last.seq)};
+  }
+  reply.frame=member.frame=token(16);
+  if(frames.size>=128)frames.delete(frames.keys().next().value);
+  frames.set(member.frame,next);
+}
 function cleanRoom(room,now){
   room.members=room.members.filter(m=>now-m.ping<40000);
   const game=room.game;
@@ -41,10 +83,13 @@ function roomRequest(room,msg,now=Date.now()){
     member={name,color,id:++room.serial,secret:token(28),ready:false,credit:0,ping:now};
     room.members.push(member);
   }
-  member.credit=Math.min(.7,member.credit+Math.max(0,now-member.ping)/1000);
+  // A slow exchange can carry a whole sprint through an open doorway.
+  // The client cannot spend more time than has elapsed on the server.
+  member.credit=Math.min(rules.movementWindow,member.credit+Math.max(0,now-member.ping)/1000);
   member.ping=now;
   const host=room.members[0]===member;
   if(msg.kind==='leave'){
+    frames.delete(member.frame);
     room.members=room.members.filter(m=>m!==member);
     cleanRoom(room,now);
     return {left:true};
@@ -71,14 +116,22 @@ function roomRequest(room,msg,now=Date.now()){
       if(!Array.isArray(command))continue;
       const [id,dt,...args]=command;
       if(!Number.isSafeInteger(id)||id<=p.ack)continue;
-      p.ack=id;
       if(typeof dt==='string')rules.act(room.game,p,dt);
       else if(Number.isFinite(dt)&&dt>0&&args.length>=6&&args.length<=8&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
-        const seconds=Math.min(.22,dt,member.credit);
+        const seconds=Math.min(.22,dt);
+        if(seconds>member.credit+1e-7){
+          // A burst after jitter can arrive early. Keep this command and
+          // its successors unacknowledged, in order, until credit catches up.
+          rules.walk(room.game,p,args,0,true);
+          break;
+        }
         rules.walk(room.game,p,args,seconds,true);
-        member.credit-=seconds;
+        member.credit=Math.max(0,member.credit-seconds);
       }
+      p.ack=id;
     }
+    // Spare time smooths jitter, but idle clients cannot bank a long sprint.
+    member.credit=Math.min(member.credit,.5);
   }
   const members=room.members.map(({id,name,color,ready})=>({id,name,color,ready}));
   let game=room.game;
@@ -90,8 +143,10 @@ function roomRequest(room,msg,now=Date.now()){
       sequence:player.cam>=0||game.players.length===1&&player.readSequence?game.sequence:'',
       events:game.events.filter(e=>e.type!=='digit'||e.id===member.id)};
   }
-  return {code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,
+  const reply={code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,
     id:member.id,secret:member.secret,voice:syncVoice(room,member,msg.voice,now)};
+  if(typeof msg.base==='string')encodeFrame(member,msg.base,reply);
+  return reply;
 }
 
 module.exports = { createRoom, roomRequest };

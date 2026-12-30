@@ -2,12 +2,13 @@ function disconnect(){
   voice.close();
   const net=network;network=null;
   clearTimeout(packetTimer);
-  activeController?.abort();
   if(net?.secret){
     const body=JSON.stringify({kind:'leave',code:net.code,secret:net.secret});
-    if(net.ws?.readyState===1)net.ws.send(body);
+    if(!net.inFlight&&net.ws?.readyState===1)net.ws.send(body);
     else fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
   }
+  activeController?.abort();
+  queue=[];
   net?.ws?.close();
 }
 function connect(kind){
@@ -48,6 +49,12 @@ function updateJumps(net,g,now){
     if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
   }
 }
+function wakeRoom(net){
+  if(!net.secret)return;
+  if(net.inFlight){net.urgent=true;return;}
+  clearTimeout(packetTimer);
+  packetTimer=setTimeout(()=>poll(net),0);
+}
 function command(key){
   if(!playing())return;
   if(network){
@@ -59,20 +66,30 @@ function command(key){
       p.jump=core.jumpDuration;p.lean=0;
     }
     queue.push([++inputNumber,key]);
+    wakeRoom(network);
   }
   else core.act(gameState,myself(),key);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
 function predict(g,p,input,dt){
+  if(!network)return core.walk(g,p,input,dt);
+  // Stop extrapolating during a long outage instead of sending the player
+  // several rooms ahead and then throwing away their oldest inputs.
+  const pending=network.pendingTime||0;
+  dt=Math.min(dt,core.movementWindow-pending);
+  if(dt<=1e-7||queue.length>=180){
+    if(!network.waiting)showNotice('Ждём ответ сервера…',1.5);
+    network.waiting=true;
+    return;
+  }
+  network.pendingTime=pending+dt;
   core.walk(g,p,input,dt);
-  if(!network)return;
   const previous=queue.at(-1);
   if(previous&&previous[0]>network.sent&&typeof previous[1]==='number'&&previous[1]+dt<.13&&
     input.every((x,i)=>previous[i+2]===x)){
     previous[1]+=dt;return;
   }
   queue.push([++inputNumber,dt,...input]);
-  if(queue.length>180)queue.shift();
 }
 function applyReply(net,response){
   if(network!==net)return;
@@ -83,14 +100,23 @@ function applyReply(net,response){
   }
   if(response.busy)return;
   const roundChanged=net.round!==response.round;
-  Object.assign(net,{last:performance.now(),members:response.members,code:response.code,secret:response.secret,round:response.round});
+  const now=performance.now();
+  if(roundChanged||!response.game)net.timings=[];
+  else if(Number.isFinite(net.started)&&net.last){
+    const timings=net.timings??=[];
+    timings.push({at:now,rtt:now-net.started,gap:now-net.last});
+    while(timings[0].at<now-30000)timings.shift();
+  }
+  Object.assign(net,{last:now,members:response.members,code:response.code,secret:response.secret,round:response.round});
+  if(screenName==='pause')refreshConnection();
   myId=response.id;
   net.version=response.version||0;
   net.settings=response.settings||{d:1};
   if(!response.game){
-    gameState=null;net.sent=0;lobby();return;
+    gameState=null;net.sent=net.pendingTime=0;queue=[];lobby();return;
   }
   if(!gameState||roundChanged){
+    net.sent=net.pendingTime=0;
     net.jumps=new Map();
     syncJumps(net,response.game,net.last);
     enter(response.game);
@@ -100,8 +126,12 @@ function applyReply(net,response){
   gameState=response.game;
   syncJumps(net,gameState,net.last);
   const p=myself();
-  queue=queue.filter(q=>q[0]>p.ack);
-  if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);
+  queue=gameState.end?[]:queue.filter(q=>q[0]>p.ack);
+  net.pendingTime=0;net.waiting=false;
+  for(const [,dt,...input] of queue)if(typeof dt==='number'){
+    net.pendingTime+=dt;
+    core.walk(gameState,p,input,dt);
+  }
   // Retain the rendered pose across full state replacements. The local
   // camera follows held keys, peers interpolate to the latest server pose.
   for(const q of gameState.players){
@@ -114,7 +144,10 @@ function applyReply(net,response){
   net.host=net.members[0]?.id;
 }
 async function poll(net){
-  if(network!==net)return;
+  if(network!==net||net.inFlight)return;
+  const started=net.started=performance.now();
+  net.inFlight=true;net.urgent=false;
+  let backoff=false;
   const kind=net.control||'sync';
   net.control='';
   const msg={kind,secret:net.secret,code:net.code,round:net.round,inputs:queue.slice(0,96)};
@@ -123,26 +156,34 @@ async function poll(net){
   if(settings){msg.settings=settings;net.pendingSettings=null;}
   if(kind==='ready')msg.ready=!net.members.find(m=>m.id===myId).ready;
   if(!net.secret)Object.assign(msg,{name:options.name,color:options.color});
-  net.sent=inputNumber;
+  net.sent=msg.inputs.at(-1)?.[0]??inputNumber;
   const controller=activeController=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),6500);
+  const timeout=setTimeout(()=>controller.abort(),net.secret&&kind==='sync'?3200:6500);
   try{
     const response=await roomExchange(net,msg,controller.signal);
+    backoff=!!response.busy;
     if(response.busy&&settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(response.busy&&!net.control)net.control=kind;
     applyReply(net,response);
   }catch{
     if(network!==net)return;
+    backoff=true;
     if(!net.secret||performance.now()-net.last>16500){
       disconnect();gameState=null;online();status('Нет связи с игровым сервером. Открой сайт и проверь соединение.');return;
     }
     if(settings&&!net.pendingSettings)net.pendingSettings=settings;
     if(!net.control&&kind!=='ready')net.control=kind;
     if(gameState)showNotice('Восстанавливаем связь с комнатой…',2);
-  }finally{clearTimeout(timeout);}
+  }finally{clearTimeout(timeout);net.inFlight=false;}
   if(network===net){
     const active=gameState&&!gameState.end;
-    packetTimer=setTimeout(()=>poll(net),net.control?5:active?(net.ws?.readyState===1?64+Math.random()*31:390):520);
+    const urgent=net.control||net.urgent||queue.length>96;
+    // Include the round trip in the interval. Jitter prevents a group of
+    // HTTP clients from repeatedly competing for the same database write.
+    const period=net.ws?.readyState===1?75:location.hostname.endsWith('.chatgpt.site')?370:155;
+    const delay=backoff?80+Math.random()*100:urgent?5:active?
+      Math.max(12,period+Math.random()*18-(performance.now()-started)):520;
+    packetTimer=setTimeout(()=>poll(net),delay);
   }
 }
 window.addEventListener('pagehide',disconnect);
