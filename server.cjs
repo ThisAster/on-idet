@@ -5,8 +5,11 @@ const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
 const zlib=require('node:zlib');
+const {createHash}=require('node:crypto');
 const {WebSocketServer}=require('ws');
 const page=fs.readFileSync(path.join(__dirname,'docs','index.html'));
+const build=page.toString('utf8',0,65536).match(/id="buildId">Сборка ([a-f0-9]{8})</)?.[1];
+const htmlSha256=createHash('sha256').update(page).digest('hex');
 const gzip=zlib.gzipSync(page);
 const rooms=new Map();
 const maxBytes=24000;
@@ -50,7 +53,7 @@ const server=http.createServer({requestTimeout:15000,headersTimeout:10000},async
     const route=req.url.split('?')[0];
     res.setHeader('X-Content-Type-Options','nosniff');
     if(req.method==='GET'||req.method==='HEAD'){
-      if(route==='/health')return replyJSON(res,{ok:true});
+      if(route==='/health')return replyJSON(res,{ok:true,build,htmlSha256});
       if(route==='/'||route==='/index.html'){
         const compressed=/\bgzip\b/i.test(req.headers['accept-encoding']||'');
         const body=compressed?gzip:page;
@@ -101,5 +104,5 @@ setInterval(()=>{
   }
 },22000).unref();
 server.listen(Number(process.env.PORT ?? 8080),process.env.HOST||'0.0.0.0',()=>{
-  console.log('School game ready on port '+server.address().port);
+  console.log('Build '+build+' HTML SHA256 '+htmlSha256+' | School game ready on port '+server.address().port);
 });

@@ -30,6 +30,8 @@ p{font-size:clamp(16px,1.25vw,20px);color:#c6cfd0;max-width:45ch;margin-bottom:2
 .tag,#clock,.label{font:600 14px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .tag{color:#ff8268}
 #clock{display:flex;align-items:center;gap:12px;position:fixed;right:4.2vw;top:6vh;color:#d9e3e3;text-shadow:0 2px 6px #000}
+#buildId{position:fixed;right:4.2vw;bottom:3vh;color:#acb9be;font:12px var(--mono);letter-spacing:.04em}
+#screen:not(.title) #buildId{display:none}
 #clock:before,.rec:before{content:'';display:inline-block;width:10px;height:10px;border-radius:10px;background:var(--red);box-shadow:0 0 11px #f3362e;animation:blink 2s infinite}
 @keyframes blink{50%{opacity:.42}}
 button,input,select{font:inherit;color:inherit}
@@ -73,6 +75,9 @@ meter,progress{display:block;width:148px;height:6px;border:0;accent-color:var(--
 progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-value{background:var(--gold)}
 #stamina::-webkit-progress-value{background:#b4e5e2}
 #keyGuide{position:absolute;right:3vw;bottom:5vh;color:#d4dfe3;font:14px/1.6 var(--mono);text-align:right}
+#leanHint{position:absolute;right:3vw;bottom:calc(5vh + 77px);padding:4px 9px;border-right:2px solid #bfd2d4;background:linear-gradient(90deg,transparent,#03070bc9);color:#e1ebeb;font:13px/1.45 var(--mono)}
+#leanHint.leaning{border-color:var(--gold);color:var(--gold)}
+@media(max-height:570px),(max-width:710px){#leanHint{bottom:22vh;font-size:12px}}
 #quick,#inventory{position:absolute;left:50%;transform:translateX(-50%);--size:clamp(35px,min(5vw,7.4vh),62px)}
 #quick{bottom:3.1vh}
 .pockets{display:grid;grid-template-columns:repeat(9,var(--size));gap:4px}
@@ -219,10 +224,11 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>
 <section id="findWheel" aria-label="Выбор находки" hidden></section>
 <div id="pigCaption" aria-live="polite" hidden></div><div id="pigAction" hidden></div>
-<div id="keyGuide"><div id="leanHint" hidden>Alt + A / D　Выглянуть</div>Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
+<div id="leanHint" hidden></div>
+<div id="keyGuide">Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
-<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 49f9d36a</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*
 The MIT License
@@ -900,21 +906,48 @@ function schoolCore() {
     }
     return 0;
   }
-  function eyes(g,p){
-    const lean=safeLean(g,p,p.lean);
+  // Choose once on middle-click. Looking around must not swap the shoulder.
+  function peekSide(g,p){
+    if(!nearCover(g,p))return 0;
+    const dx=Math.cos(p.yaw),dz=-Math.sin(p.yaw);
+    const obstacles=vision.concat(doorPanels(g));
+    function score(side){
+      const offset=safeLean(g,p,side*leanReach);
+      if(!offset)return 0;
+      const eye={x:p.x+offset*dx,z:p.z+offset*dz};
+      let open=Math.abs(offset);
+      for(const range of [.6,1.3,2.4]){
+        const ahead={x:eye.x+range*dz,z:eye.z-range*dx};
+        if(obstacles.some(o=>hit(eye,ahead,o,.04)))break;
+        open++;
+      }
+      return open;
+    }
+    const left=score(-1),right=score(1);
+    return left>right?-1:right?1:0;
+  }
+  function easeLean(g,p,target,dt){
+    p.lean=safeLean(g,p,p.lean+clamp(target-p.lean,-3.3*dt,3.3*dt));
+  }
+  function eyes(g,p,offset=p.lean){
+    const lean=safeLean(g,p,offset);
     return {x:p.x+lean*Math.cos(p.yaw),z:p.z-lean*Math.sin(p.yaw),lean};
   }
-  function walk(g,p,input,dt){
+  function walk(g,p,input,dt,room=false){
     if(g.intro||p.hp!=='up'||g.end)return;
     p.held=input[6]?g.elapsed+.68:0;
     if(p.hidden>=0||p.cam>=0)return;
     const [f,s,angle,pitch,shift,ctrl,,braced]=input;
     p.yaw=angle;p.pitch=clamp(pitch,-1.34,1.34);
-    const hold=!!braced&&!!s&&!f;
+    // At a corner, bracing takes priority even when still pressing W.
+    const hold=!!braced&&!!s&&(!f||nearCover(g,p));
     const target=hold?leanReach*Math.sign(s):0;
-    p.lean=safeLean(g,p,p.lean+clamp(target-p.lean,-3.3*dt,3.3*dt));
-    if(p.lean)p.leanUntil=g.elapsed+.7;
-    if(hold){p.run=false;p.crouch=!!ctrl;return;}
+    // Send a collision-checked pose even with zero walking time left in
+    // this packet. Clients animate it at frame rate between replies.
+    if(room)p.lean=safeLean(g,p,target);
+    else easeLean(g,p,target,dt);
+    if(p.lean)p.leanUntil=g.elapsed+(room?1.6:.7);
+    if(hold){p.run=false;p.moving=0;p.crouch=!!ctrl;return;}
     const len=Math.hypot(f,s);
     p.crouch=!!ctrl;
     p.run=!!shift&&!p.crouch&&len>0&&!p.tired;
@@ -1893,7 +1926,7 @@ function schoolCore() {
     levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
-    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,
+    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
 
@@ -4951,6 +4984,10 @@ function howTo(){
 }
 function pause(){
   if(!playing()&&screenName!=='capture')return;
+  if(network&&myself()?.lean&&playing()){
+    predict(gameState,myself(),[0,0,yaw,pitch,0,0,0,0],.001);
+    myself().lean=0;
+  }
   display('pause',tag(network?'Сетевой раунд продолжается':'Игра приостановлена')+'<h2>'+safeText(core.zone(myself()))+'</h2><nav>'+
       button('resume','Продолжить',true)+button('settings','Настройки и управление')+fullscreenButton()+
       (network?'':button('begin','Начать заново'))+button('main','В главное меню')+'</nav>');
@@ -4964,7 +5001,7 @@ function settings(){
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
     '<p class="foot">Tab — инвентарь · 1–9 — достать · 0 — убрать · X — положить рядом · E — подобрать или применить у двери. Один школьный ранец на команду даёт владельцу два места. U — снять ранец.</p>'+
     '<p class="foot">Удерживай 8 и выбери находку мышью или колёсиком. Отпусти 8, чтобы взять её в руку. Колёсико меняет находки в руке. ЛКМ или Q — бросить. На E можно открыть кабинку и смыть воду. Шум отвлекает Равиля до начала погони.</p>'+
-    '<p class="foot">У стены или дверного проёма зажми Alt или колёсико мыши и нажми A / D. Выглянув, ты тоже можешь попасться на глаза Равилю. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
+    '<p class="foot">У края стены зажми колёсико мыши, чтобы выглянуть. Для выбора стороны удерживай колёсико или Alt вместе с A / D. Равиль может заметить твою голову. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
     '<p class="foot">Мяч в спортзале · E — взять или поймать · ЛКМ или R — бросить · T — убрать или достать. Золотой прицел помогает попасть в кольцо. Равиль слышит отскоки.</p>'+
     '<p class="foot">WASD — ходить · Мышь — осмотр · Shift — бег · Ctrl или C — присесть · Пробел — прыжок · F — фонарик · E — взаимодействие · Q — бросить предмет из руки · Z — толкнуть напарника · B — сменить батарейки · J — журнал · V — говорить · M — микрофон · ПКМ — вспышка · H — интерфейс · Esc — освободить мышь и открыть меню.</p>'+
     '<div class="inline">'+button('back','Готово',true)+fullscreenButton()+'</div>');
@@ -5007,7 +5044,7 @@ function lobby(){
     rulesForm(net.pendingSettings||net.settings,host)+
     '<div class="inline">'+(host?button('start','Начать игру',true):button('ready',mine.ready?'Отменить готовность':'Я готов',true))+
     button('copy','Пригласить')+button('main','Выйти')+'</div>'+
-    '<p class="foot">После смены правил нужно подтвердить готовность заново. В игре голос слышат друзья и Равиль.</p>');
+    '<p class="foot">После смены правил подтверди готовность заново. Зажми колёсико у края стены, чтобы выглянуть. Сторону выбирай клавишами A / D. Голос слышат друзья и Равиль.</p>');
   setRules();voice.panel();
   if(host&&!ready)panelEl.querySelector('[data-do=start]').disabled=true;
 }
@@ -5302,11 +5339,20 @@ function applyReply(net,response){
     enter(response.game);
     return;
   }
+  const previous=gameState;
   gameState=response.game;
   syncJumps(net,gameState,net.last);
   const p=myself();
   queue=queue.filter(q=>q[0]>p.ack);
   if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);
+  // Retain the rendered pose across full state replacements. The local
+  // camera follows held keys, peers interpolate to the latest server pose.
+  for(const q of gameState.players){
+    if(q!==p)q.targetLean=q.lean;
+    else if(!playing())continue;
+    const old=previous.players.find(o=>o.id===q.id);
+    q.lean=core.eyes(gameState,q,old?.lean||0).lean;
+  }
   if(gameState.end&&screenName==='result'&&net.host!==net.members[0]?.id)finishScreen();
   net.host=net.members[0]?.id;
 }
@@ -7262,7 +7308,13 @@ function hud(g,p){
   $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
     p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　');
-  $('leanHint').hidden=!core.nearCover(g,p)||pin!==null||!!p.lean||keys.has('Tab');
+  const hint=$('leanHint');
+  hint.hidden=!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active();
+  if(!hint.hidden){
+    const text=Math.abs(p.lean)>.03?(p.lean<0?'‹  Наклон влево':'Наклон вправо  ›'):'Зажми колёсико · Выглянуть';
+    if(hint.textContent!==text)hint.textContent=text;
+    hint.classList.toggle('leaning',Math.abs(p.lean)>.03);
+  }
   if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
   $('notice').hidden=performance.now()>noteTimer;
   $('starter').hidden=performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null;
@@ -7299,18 +7351,24 @@ function lookBy(horizontal,vertical){
     yaw+=horizontal;pitch=clamp(pitch+vertical,-1.31,1.31);
   }
 }
+function movementInput(){
+  const key=k=>Number(pin===null&&keys.has(k));
+  const braced=key('AltLeft')||key('AltRight')||key('MiddleMouse');
+  const side=key('KeyD')-key('KeyA')||(key('PeekRight')-key('PeekLeft'));
+  return [key('KeyW')-key('KeyS')+key('ArrowUp')-key('ArrowDown'),side,yaw,pitch,
+    key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),braced];
+}
 function renderRound(g,dt,t){
   if(network)updateJumps(network,g,performance.now());
   const p=myself();
+  if(network)for(const q of g.players)if(q!==p)core.easeLean(g,q,q.targetLean??q.lean,dt);
   const active=playing();
   const viewer=viewTarget(g,p);
   lockerLens(viewer.hidden);
   if(active){
     const key=k=>Number(pin===null&&keys.has(k));
     lookBy((key('ArrowLeft')-key('ArrowRight'))*dt*1.88,(key('PageUp')-key('PageDown'))*dt);
-    const input=[key('KeyW')-key('KeyS')+key('ArrowUp')-key('ArrowDown'),key('KeyD')-key('KeyA'),yaw,pitch,
-      key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),
-      key('AltLeft')||key('AltRight')||key('MiddleMouse')];
+    const input=movementInput();
     for(let time=dt;time>.0001;time-=.05){
       const seconds=Math.min(.05,time);
       if(p.hp==='up')predict(g,p,input,seconds);
@@ -7531,10 +7589,19 @@ document.addEventListener('pointerlockchange',()=>{
 });
 canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio();resume();}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-window.addEventListener('mouseup',e=>{if(e.button===1)keys.delete('MiddleMouse');});
+window.addEventListener('mouseup',e=>{
+  if(e.button===1){keys.delete('MiddleMouse');keys.delete('PeekLeft');keys.delete('PeekRight');}
+});
+canvas.addEventListener('auxclick',e=>{if(e.button===1&&playing())e.preventDefault();});
 canvas.addEventListener('mousedown',e=>{
   if(findWheel.active()){e.preventDefault();return;}
-  if(e.button===1&&playing()&&mouseLocked()&&pin===null){e.preventDefault();keys.add('MiddleMouse');return;}
+  if(e.button===1&&playing()&&pin===null){
+    e.preventDefault();
+    keys.add('MiddleMouse');
+    const side=core.peekSide(gameState,myself());
+    if(side)keys.add(side<0?'PeekLeft':'PeekRight');
+    return;
+  }
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
   if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
     const action={pig:'squeeze',prop:'throw',cell:'cell',ball:'shoot'}[myself().equipped];

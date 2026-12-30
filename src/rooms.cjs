@@ -75,7 +75,7 @@ function roomRequest(room,msg,now=Date.now()){
       if(typeof dt==='string')rules.act(room.game,p,dt);
       else if(Number.isFinite(dt)&&dt>0&&args.length>=6&&args.length<=8&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
         const seconds=Math.min(.22,dt,member.credit);
-        rules.walk(room.game,p,args,seconds);
+        rules.walk(room.game,p,args,seconds,true);
         member.credit-=seconds;
       }
     }

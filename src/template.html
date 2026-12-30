@@ -30,6 +30,8 @@ p{font-size:clamp(16px,1.25vw,20px);color:#c6cfd0;max-width:45ch;margin-bottom:2
 .tag,#clock,.label{font:600 14px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .tag{color:#ff8268}
 #clock{display:flex;align-items:center;gap:12px;position:fixed;right:4.2vw;top:6vh;color:#d9e3e3;text-shadow:0 2px 6px #000}
+#buildId{position:fixed;right:4.2vw;bottom:3vh;color:#acb9be;font:12px var(--mono);letter-spacing:.04em}
+#screen:not(.title) #buildId{display:none}
 #clock:before,.rec:before{content:'';display:inline-block;width:10px;height:10px;border-radius:10px;background:var(--red);box-shadow:0 0 11px #f3362e;animation:blink 2s infinite}
 @keyframes blink{50%{opacity:.42}}
 button,input,select{font:inherit;color:inherit}
@@ -73,6 +75,9 @@ meter,progress{display:block;width:148px;height:6px;border:0;accent-color:var(--
 progress::-webkit-progress-bar{background:#58626a}progress::-webkit-progress-value{background:var(--gold)}
 #stamina::-webkit-progress-value{background:#b4e5e2}
 #keyGuide{position:absolute;right:3vw;bottom:5vh;color:#d4dfe3;font:14px/1.6 var(--mono);text-align:right}
+#leanHint{position:absolute;right:3vw;bottom:calc(5vh + 77px);padding:4px 9px;border-right:2px solid #bfd2d4;background:linear-gradient(90deg,transparent,#03070bc9);color:#e1ebeb;font:13px/1.45 var(--mono)}
+#leanHint.leaning{border-color:var(--gold);color:var(--gold)}
+@media(max-height:570px),(max-width:710px){#leanHint{bottom:22vh;font-size:12px}}
 #quick,#inventory{position:absolute;left:50%;transform:translateX(-50%);--size:clamp(35px,min(5vw,7.4vh),62px)}
 #quick{bottom:3.1vh}
 .pockets{display:grid;grid-template-columns:repeat(9,var(--size));gap:4px}
@@ -219,10 +224,11 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>
 <section id="findWheel" aria-label="Выбор находки" hidden></section>
 <div id="pigCaption" aria-live="polite" hidden></div><div id="pigAction" hidden></div>
-<div id="keyGuide"><div id="leanHint" hidden>Alt + A / D　Выглянуть</div>Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
+<div id="leanHint" hidden></div>
+<div id="keyGuide">Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
-<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка BUILD_ID</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*ENGINE*/</script>
 <script>

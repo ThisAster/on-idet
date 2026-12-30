@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash}=require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const text = name => fs.readFileSync(path.join(root, name), 'utf8');
 const media = name => fs.readFileSync(path.join(root, 'assets', name), 'base64');
@@ -17,9 +18,13 @@ const source = modules.map(name => text('src/' + name + '.js')).join('\n')
   .replace('INCLUDE_PHOTOS', () => JSON.stringify(faces));
 const engine = '/*\n' + text('node_modules/three/LICENSE') + '\n*/\n' +
   text('node_modules/three/build/three.min.js');
-const html = text('src/template.html')
+const page = text('src/template.html')
   .replace('/*ENGINE*/', () => engine)
   .replace('/*APP*/', () => source);
+// Reproducible across local, hosted and offline copies, including server-only changes.
+const build=createHash('sha256').update(page).update(text('server.cjs')).update(text('src/rooms.cjs'))
+  .update(text('src/voice-server.cjs')).digest('hex').slice(0,8);
+const html=page.replace('BUILD_ID',build);
 for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script[1]);
 if (process.argv.includes('--check')) {
   if (text('docs/index.html') !== html) throw new Error('Выполни npm run build и добавь обновлённый docs/index.html в коммит.');

@@ -244,6 +244,35 @@ test('The server simulates the same peek, with no extra movement for a resent in
   assert(lean>.35);assert.equal(roomRequest(room,m,time).game.players[0].lean,lean);
   assert.equal(p.x,-3.46);
 });
+test('A host or guest can brace while holding forward and the other player sees a stable lean',()=>{
+  for(const side of [-1,1]){
+    const room=createRoom();let now=room.tick;
+    const send=(player,kind,inputs)=>roomRequest(room,{kind,secret:player?.secret,ready:true,round:1,inputs},now);
+    const a=send(null,'create'),b=send(null,'join');
+    send(b,'ready');send(a,'start');
+    send(a,'sync',[[1,'skip']]);send(b,'sync',[[1,'skip']]);
+    const actor=side<0?a:b,watcher=actor===a?b:a;
+    const p=room.game.players.find(q=>q.id===actor.id);
+    const observed=()=>JSON.parse(JSON.stringify(send(watcher,'sync').game.players.find(q=>q.id===actor.id)));
+    const x=-3.46*side,z=10.58;
+    Object.assign(p,{x,z,yaw:0});
+    assert.equal(core.peekSide(room.game,p),side);
+    room.members.find(q=>q.id===actor.id).credit=0;
+    send(actor,'sync',[[2,.1,1,side,0,0,0,0,0,1]]);
+    for(let i=0;i<3;i++){
+      const peer=observed();
+      assert.equal(peer.lean,.64*side);
+      assert.equal(peer.x,x);assert.equal(peer.z,z);
+      assert.equal(peer.moving,0);
+      now+=420;
+    }
+    send(actor,'sync',[[3,.02,0,0,0,0,0,0,0,0]]);
+    assert.equal(observed().lean,0);
+    send(actor,'sync',[[4,.02,1,side,0,0,0,0,0,1]]);
+    for(let i=0;i<4;i++){now+=450;observed();}
+    assert.equal(observed().lean,0);
+  }
+});
 test('A heard flush leads the hunter around open doors and into any of the four stalls',()=>{
   for(const open of [false,true])for(const [i,s] of core.stalls.entries()){
     const g=core.start([team[0]],()=>.32),p=g.players[0];

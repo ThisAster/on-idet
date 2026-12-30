@@ -639,21 +639,48 @@ function schoolCore() {
     }
     return 0;
   }
-  function eyes(g,p){
-    const lean=safeLean(g,p,p.lean);
+  // Choose once on middle-click. Looking around must not swap the shoulder.
+  function peekSide(g,p){
+    if(!nearCover(g,p))return 0;
+    const dx=Math.cos(p.yaw),dz=-Math.sin(p.yaw);
+    const obstacles=vision.concat(doorPanels(g));
+    function score(side){
+      const offset=safeLean(g,p,side*leanReach);
+      if(!offset)return 0;
+      const eye={x:p.x+offset*dx,z:p.z+offset*dz};
+      let open=Math.abs(offset);
+      for(const range of [.6,1.3,2.4]){
+        const ahead={x:eye.x+range*dz,z:eye.z-range*dx};
+        if(obstacles.some(o=>hit(eye,ahead,o,.04)))break;
+        open++;
+      }
+      return open;
+    }
+    const left=score(-1),right=score(1);
+    return left>right?-1:right?1:0;
+  }
+  function easeLean(g,p,target,dt){
+    p.lean=safeLean(g,p,p.lean+clamp(target-p.lean,-3.3*dt,3.3*dt));
+  }
+  function eyes(g,p,offset=p.lean){
+    const lean=safeLean(g,p,offset);
     return {x:p.x+lean*Math.cos(p.yaw),z:p.z-lean*Math.sin(p.yaw),lean};
   }
-  function walk(g,p,input,dt){
+  function walk(g,p,input,dt,room=false){
     if(g.intro||p.hp!=='up'||g.end)return;
     p.held=input[6]?g.elapsed+.68:0;
     if(p.hidden>=0||p.cam>=0)return;
     const [f,s,angle,pitch,shift,ctrl,,braced]=input;
     p.yaw=angle;p.pitch=clamp(pitch,-1.34,1.34);
-    const hold=!!braced&&!!s&&!f;
+    // At a corner, bracing takes priority even when still pressing W.
+    const hold=!!braced&&!!s&&(!f||nearCover(g,p));
     const target=hold?leanReach*Math.sign(s):0;
-    p.lean=safeLean(g,p,p.lean+clamp(target-p.lean,-3.3*dt,3.3*dt));
-    if(p.lean)p.leanUntil=g.elapsed+.7;
-    if(hold){p.run=false;p.crouch=!!ctrl;return;}
+    // Send a collision-checked pose even with zero walking time left in
+    // this packet. Clients animate it at frame rate between replies.
+    if(room)p.lean=safeLean(g,p,target);
+    else easeLean(g,p,target,dt);
+    if(p.lean)p.leanUntil=g.elapsed+(room?1.6:.7);
+    if(hold){p.run=false;p.moving=0;p.crouch=!!ctrl;return;}
     const len=Math.hypot(f,s);
     p.crouch=!!ctrl;
     p.run=!!shift&&!p.crouch&&len>0&&!p.tired;
@@ -1632,7 +1659,7 @@ function schoolCore() {
     levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
-    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,
+    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
 

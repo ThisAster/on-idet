@@ -249,7 +249,13 @@ function hud(g,p){
   $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
     p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　');
-  $('leanHint').hidden=!core.nearCover(g,p)||pin!==null||!!p.lean||keys.has('Tab');
+  const hint=$('leanHint');
+  hint.hidden=!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active();
+  if(!hint.hidden){
+    const text=Math.abs(p.lean)>.03?(p.lean<0?'‹  Наклон влево':'Наклон вправо  ›'):'Зажми колёсико · Выглянуть';
+    if(hint.textContent!==text)hint.textContent=text;
+    hint.classList.toggle('leaning',Math.abs(p.lean)>.03);
+  }
   if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
   $('notice').hidden=performance.now()>noteTimer;
   $('starter').hidden=performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null;
@@ -286,18 +292,24 @@ function lookBy(horizontal,vertical){
     yaw+=horizontal;pitch=clamp(pitch+vertical,-1.31,1.31);
   }
 }
+function movementInput(){
+  const key=k=>Number(pin===null&&keys.has(k));
+  const braced=key('AltLeft')||key('AltRight')||key('MiddleMouse');
+  const side=key('KeyD')-key('KeyA')||(key('PeekRight')-key('PeekLeft'));
+  return [key('KeyW')-key('KeyS')+key('ArrowUp')-key('ArrowDown'),side,yaw,pitch,
+    key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),braced];
+}
 function renderRound(g,dt,t){
   if(network)updateJumps(network,g,performance.now());
   const p=myself();
+  if(network)for(const q of g.players)if(q!==p)core.easeLean(g,q,q.targetLean??q.lean,dt);
   const active=playing();
   const viewer=viewTarget(g,p);
   lockerLens(viewer.hidden);
   if(active){
     const key=k=>Number(pin===null&&keys.has(k));
     lookBy((key('ArrowLeft')-key('ArrowRight'))*dt*1.88,(key('PageUp')-key('PageDown'))*dt);
-    const input=[key('KeyW')-key('KeyS')+key('ArrowUp')-key('ArrowDown'),key('KeyD')-key('KeyA'),yaw,pitch,
-      key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),
-      key('AltLeft')||key('AltRight')||key('MiddleMouse')];
+    const input=movementInput();
     for(let time=dt;time>.0001;time-=.05){
       const seconds=Math.min(.05,time);
       if(p.hp==='up')predict(g,p,input,seconds);
@@ -518,10 +530,19 @@ document.addEventListener('pointerlockchange',()=>{
 });
 canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio();resume();}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-window.addEventListener('mouseup',e=>{if(e.button===1)keys.delete('MiddleMouse');});
+window.addEventListener('mouseup',e=>{
+  if(e.button===1){keys.delete('MiddleMouse');keys.delete('PeekLeft');keys.delete('PeekRight');}
+});
+canvas.addEventListener('auxclick',e=>{if(e.button===1&&playing())e.preventDefault();});
 canvas.addEventListener('mousedown',e=>{
   if(findWheel.active()){e.preventDefault();return;}
-  if(e.button===1&&playing()&&mouseLocked()&&pin===null){e.preventDefault();keys.add('MiddleMouse');return;}
+  if(e.button===1&&playing()&&pin===null){
+    e.preventDefault();
+    keys.add('MiddleMouse');
+    const side=core.peekSide(gameState,myself());
+    if(side)keys.add(side<0?'PeekLeft':'PeekRight');
+    return;
+  }
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
   if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
     const action={pig:'squeeze',prop:'throw',cell:'cell',ball:'shoot'}[myself().equipped];

@@ -16,7 +16,12 @@ async function check(){
   assert(response.ok);assert.equal(response.headers.get('content-encoding'),'gzip');
   assert.equal(await response.text(),fs.readFileSync(path.join(folder,'docs','index.html'),'utf8'));
   assert.equal((await fetch(origin+'/server.cjs')).status,404);
-  assert((await (await fetch(origin+'/health')).json()).ok);
+  const health=await (await fetch(origin+'/health')).json();
+  assert(health.ok);assert.match(health.build,/^[a-f0-9]{8}$/);
+  const page=fs.readFileSync(path.join(folder,'docs','index.html'));
+  assert(page.includes('Сборка '+health.build));
+  assert.equal(health.htmlSha256,require('node:crypto').createHash('sha256').update(page).digest('hex'));
+  assert(String(line).includes(health.htmlSha256));
   const other=spawn(process.execPath,[path.join(folder,'scripts','check-room.cjs'),origin],{stdio:'inherit'});
   const [status]=await once(other,'exit');assert.equal(status,0);
   const transport=fs.readFileSync(path.join(folder,'src','transport.js'),'utf8');
@@ -72,8 +77,26 @@ async function check(){
   assert.equal(shared.players[3].inventory.length,1);
   assert.equal(shared.players[3].equipped,'prop');
   assert.equal(shared.events.filter(e=>e.type==='drop').length,1);
+  // Walk the guest up to the left jamb in the lobby over the real socket.
+  // The host should see the guest's head cross the edge while the feet stay put.
+  let guest=shared.players[1],seq=4;
+  for(let n=0;n<16;n++){
+    const dx=guest.x+3.46,dz=guest.z-10.58,d=Math.hypot(dx,dz);
+    if(d<.01)break;
+    await pause(80);
+    const move=[++seq,Math.min(.10,d/5.65),1,0,Math.atan2(dx,dz),0,1,0,0,0];
+    guest=(await list[1].send('sync',{round:1,inputs:[move]})).game.players[1];
+  }
+  assert(Math.hypot(guest.x+3.46,guest.z-10.58)<.01);
+  const lean=[++seq,.05,1,1,0,0,0,0,0,1];
+  await list[1].send('sync',{round:1,inputs:[lean]});
+  const peek=(await list[0].send('sync')).game.players[1];
+  assert.equal(peek.x,guest.x);assert.equal(peek.z,guest.z);assert(peek.x+peek.lean>-3);
+  await list[1].send('sync',{round:1,inputs:[[++seq,.05,0,0,0,0,0,0,0,0]]});
+  assert.equal((await list[0].send('sync')).game.players[1].lean,0);
+  console.log('Guest lean, stationary feet, host observation and release OK');
   let packets=0,peak=0;const startMs=performance.now();
-  for(let i=5;i<=119;i++){
+  for(let i=seq+1;i<=seq+115;i++){
     const packetsAt=performance.now();
     const data=await Promise.all(list.map((c,id)=>c.send('sync',{round:1,inputs:[[i,.073,1,0,id*1.25,0,1,0]]})));
     assert(data.every(q=>q.game.players.length===5&&q.game.players.find(p=>p.id===q.id).ack===i));

@@ -96,11 +96,20 @@ function applyReply(net,response){
     enter(response.game);
     return;
   }
+  const previous=gameState;
   gameState=response.game;
   syncJumps(net,gameState,net.last);
   const p=myself();
   queue=queue.filter(q=>q[0]>p.ack);
   if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);
+  // Retain the rendered pose across full state replacements. The local
+  // camera follows held keys, peers interpolate to the latest server pose.
+  for(const q of gameState.players){
+    if(q!==p)q.targetLean=q.lean;
+    else if(!playing())continue;
+    const old=previous.players.find(o=>o.id===q.id);
+    q.lean=core.eyes(gameState,q,old?.lean||0).lean;
+  }
   if(gameState.end&&screenName==='result'&&net.host!==net.members[0]?.id)finishScreen();
   net.host=net.members[0]?.id;
 }
