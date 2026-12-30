@@ -37,7 +37,9 @@ function encodeFrame(member,base,reply){
   game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen})=>
     ({x,z,mode,smile,warning,inspect,quiet,target,state,seen}));
   const {players,enemies,events,...world}=game;
-  const roster=players.map(p=>p.id).join(',');
+  // The result screen retains the final players even if the host leaves.
+  // A membership change must refresh the visible roster and leadership.
+  const roster=players.map(p=>p.id).join(',')+'/'+reply.members.map(p=>p.id).join(',');
   const last=cached&&member.frame===base&&cached.round===reply.round&&cached.roster===roster?cached:null;
   const next={round:reply.round,roster,world:{},players:[],enemies:[],seq:game.seq};
   const fields=changed(world,last?.world,next.world);
@@ -145,7 +147,15 @@ function roomRequest(room,msg,now=Date.now()){
   }
   const reply={code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,
     id:member.id,secret:member.secret,voice:syncVoice(room,member,msg.voice,now)};
-  if(typeof msg.base==='string')encodeFrame(member,msg.base,reply);
+  if(typeof msg.base==='string'){
+    encodeFrame(member,msg.base,reply);
+    // An acknowledged frame already includes names, settings and identity.
+    // Voice signaling stays on every response, independent of game changes.
+    if(reply.changes&&msg.compact===true){
+      const {round,frame,changes,voice}=reply;
+      return {round,frame,changes,voice};
+    }
+  }
   return reply;
 }
 

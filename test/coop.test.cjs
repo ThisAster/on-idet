@@ -86,3 +86,21 @@ test('Four remote lights can be visible and turn off individually',()=>{
   d.hp='down';assert.equal(count(),0);
   assert.equal(light.power(0,0,11,2),0);
 });
+
+test('A snapshot or a turn keeps the shadow map, moving a player or a door invalidates it',()=>{
+  const light=torches(),depth=light.uniforms.teamDepth.value;
+  const update=g=>{light.update(g,g.players[0],.05,false);return depth.version;};
+  const g=core.start(team.slice(0,2));
+  g.elapsed=21;g.open[0]=false;
+  const initial=update(g);
+  g.elapsed+=.1;g.players[1].yaw+=.3;
+  assert.equal(update(structuredClone(g)),initial);
+  g.players[1].x+=.25;
+  const moved=update(g);
+  assert(moved>initial);
+  g.open[0]=true;g.swings[0]={start:g.elapsed-.12,dir:1};
+  const opened=update(g);
+  assert(opened>moved);
+  g.elapsed+=.13;
+  assert(update(g)>opened);
+});

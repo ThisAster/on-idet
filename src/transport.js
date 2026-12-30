@@ -2,13 +2,15 @@ function decodeFrame(net,reply){
   if(reply.error||reply.busy)return;
   const patch=reply.changes;
   if(!patch){
-    net.snapshot=reply.frame&&reply.game?{frame:reply.frame,round:reply.round,game:reply.game}:null;
+    const {frame,round,game,id,secret,code,members,settings,version}=reply;
+    net.snapshot=frame&&game?{frame,round,game,room:{id,secret,code,members,settings,version}}:null;
   }else{
     const snapshot=net.snapshot;
     if(!snapshot||snapshot.frame!==patch.base||snapshot.round!==reply.round){
       net.snapshot=null;
       throw Error('Missing room frame');
     }
+    if(!reply.members)Object.assign(reply,snapshot.room);
     const game=snapshot.game;
     function update(row,{_remove,...fields}){
       for(const key of _remove||[])delete row[key];
@@ -17,7 +19,8 @@ function decodeFrame(net,reply){
     update(game,patch.fields);
     patch.players.forEach((v,i)=>update(game.players[i],v));
     patch.enemies.forEach((v,i)=>update(game.enemies[i],v));
-    game.events=game.events.concat(patch.events).filter(e=>e.s>game.seq-20);
+    if(game.seq!==undefined&&(patch.events.length||game.events[0]?.s<=game.seq-20))
+      game.events=game.events.concat(patch.events).filter(e=>e.s>game.seq-20);
     snapshot.frame=reply.frame;
     delete reply.changes;
   }
@@ -28,6 +31,7 @@ function decodeFrame(net,reply){
 // One flight at a time, retaining the game's existing input acknowledgements.
 async function roomExchange(net,msg,signal){
   msg.base=net.snapshot?.frame||'';
+  if(msg.base)msg.compact=true;
   // Voice uses the existing authenticated request, including the HTTP fallback.
   // It is optional and a WebRTC failure must never stop the room's input loop.
   const audio=typeof voice==='undefined'?null:voice;

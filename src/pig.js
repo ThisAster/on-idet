@@ -143,7 +143,7 @@ const pigToy=(()=>{
       source.onended=null;source.stop();source=null;
     }
     grip.visible=false;
-    $('pigCaption').hidden=$('pigAction').hidden=true;
+    setHidden($('pigCaption'),true);setHidden($('pigAction'),true);
   }
   function reset(){
     stop();played=-1;raised=0;lastOut=false;tipUntil=0;startSize=0;
@@ -166,7 +166,7 @@ const pigToy=(()=>{
     const caption=$('pigCaption');
     const words=at>=0&&at<2.96?'Зачем сзади этой игрушки-свиньи сделали дырку?':
       at>=3.66&&at<6?'Даже не хочу думать, чё с ней делали там.':'';
-    caption.hidden=!words||hiddenUI||pin!==null||keys.has('KeyJ');
+    setHidden(caption,!words||hiddenUI||pin!==null||keys.has('KeyJ'));
     if(caption.textContent!==words)caption.textContent=words;
     return at+spot.voiceAt;
   }
@@ -186,13 +186,13 @@ const pigToy=(()=>{
       if(lastOut!==toy.out){
         lastOut=toy.out;tipUntil=ready?age+3.1:spot.ready+7;
       }
-      action.hidden=!ready||!$('pigCaption').hidden||age>tipUntil||hiddenUI||pin!==null||keys.has('KeyJ')||keys.has('Tab')||!!viewer.equipped&&!toy.out;
+      setHidden(action,!ready||!$('pigCaption').hidden||age>tipUntil||hiddenUI||pin!==null||keys.has('KeyJ')||keys.has('Tab')||!!viewer.equipped&&!toy.out);
       const hint=toy.out?'ЛКМ · сжать　 I · осмотреть　 G · убрать　 Q · бросить':'G · Достать свинку';
       if(!action.hidden&&action.textContent!==hint)action.textContent=hint;
     }
     raised=free&&(!viewer.equipped||toy.out)?clamp01(raised+(toy.out?1:-1)*dt*4.4):0;
     grip.visible=free&&raised>0;
-    $('reticle').hidden=!!(grip.visible&&toy.out&&(!ready||time-toy.inspectAt<4.2));
+    setHidden($('reticle'),grip.visible&&toy.out&&(!ready||time-toy.inspectAt<4.2));
     if(!grip.visible)return;
     const {lifting:inspect,turn,back,adjust,age:phase}=inspection(age,toy,time);
     const lift=age<.55?1:ease(raised,0,1);

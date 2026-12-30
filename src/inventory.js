@@ -230,10 +230,10 @@ function drawInventory(g,p){
   $('reticle').classList.toggle('onRim',aimed);
   const inspect=p.pig&&g.elapsed-p.pig.at<core.pig.ready;
   const selected=findWheel.active();
-  wheel.hidden=!selected;
+  setHidden(wheel,!selected);
   const expanded=free&&keys.has('Tab')&&!inspect&&!selected;
-  bag.hidden=!expanded;
-  quick.hidden=!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  setHidden(bag,!expanded);
+  setHidden(quick,!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden);
   if(selected){drawFindWheel(wheel,core.carriedFinds(p),selected.id);return;}
   if(quick.hidden&&bag.hidden)return;
   const node=expanded?bag:quick;

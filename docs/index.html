@@ -61,7 +61,13 @@ output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mo
 #objective{position:absolute;left:3vw;top:4.3vh;padding:8px 13px;border-left:3px solid var(--gold);background:linear-gradient(90deg,#030608b8,transparent)}
 #task{font-weight:bold;font-size:clamp(17px,1.55vw,24px)}
 #location{color:#cddfe9;font-size:14px}
-#fps{position:absolute;right:3vw;top:4.3vh;font:14px var(--mono);text-align:right;color:#dfedea}
+#stats{position:absolute;right:3vw;top:4.3vh;display:flex;align-items:center;gap:14px;font:14px/1 var(--mono);font-variant-numeric:tabular-nums;color:#dfedea}
+#ping{display:flex;align-items:center;gap:7px;white-space:nowrap;color:#c2eed7}
+#ping::before{content:'';width:14px;height:12px;background:linear-gradient(currentColor 0 0) 0 100%/3px 4px,linear-gradient(currentColor 0 0) 50% 100%/3px 8px,linear-gradient(currentColor 0 0) 100% 100%/3px 12px;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #000)}
+#ping[data-level="slow"]{color:#ffce80}
+#ping[data-level="bad"]{color:#ff9482}
+#ping[data-level="wait"]{color:#cad2dc}
+@media(max-width:710px){#stats{font-size:12px;gap:8px;top:1.6vh}}
 #team{position:absolute;right:3vw;top:9vh;text-align:right}
 #prompt,#notice,#starter{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);background:#04090cdb;padding:10px 20px;text-align:center;max-width:90vw;width:max-content}
 #notice{bottom:auto;top:16%;font-size:18px;max-width:min(530px,85vw);white-space:pre-line}
@@ -218,7 +224,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="camView" hidden><div class="rec"></div></div>
 <div id="hud" hidden>
 <div id="journal" hidden></div><div id="pin" hidden></div><div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
-<div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
+<div id="stats"><span id="ping" hidden></span><span id="fps"></span></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
 <div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><div id="bagLabel"></div><span id="actions"></span></div>
 <div id="starter"><kbd>WASD</kbd> ходить　 <kbd>E</kbd> действие　 <kbd>Tab</kbd> инвентарь　 <kbd>1–9</kbd> взять в руку　 <kbd>Q</kbd> бросить</div>
 <div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>
@@ -228,7 +234,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="keyGuide">Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
-<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 8d2dc62d</div></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 10758919</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*
 The MIT License
@@ -391,7 +397,7 @@ function schoolCore() {
   }
   for(const x of [22.47,29.3])for(const z of [12.5,16.28])prop('crate',x,z,2.48,1.99,true);
   for(const x of [-30.3,-21.7])prop('cot',x,-46,1.3,3);
-  prop('privacy',-28.2,-44.3,2.8,.36,true);
+  const screen=prop('privacy',-28.2,-44.3,2.8,.36,true);
   prop('telephone',-30.7,-40.2,1.4,.85);
   const stalls=[],leaf=1.3;
   for(const side of [1,-1]){
@@ -446,13 +452,53 @@ function schoolCore() {
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const clamp=(a,b,c)=>Math.min(c,Math.max(b,a));
   const inside=(p,b,r=0)=>Math.abs(p.x-b.x)<b.w/2+r && Math.abs(p.z-b.z)<b.d/2+r;
-  const overlap=(p,r)=>!onMap(p)||solid.some(o=>inside(p,o,r));
+  // Four-metre cells include a metre of overlap for shoulders at their
+  // boundaries. The freestanding infirmary screen can move like doors
+  // and locker panels, so always use its live bounds.
+  function pointIndex(boxes){
+    const grid=Array.from({length:16*21},()=>[]);
+    for(const box of boxes){
+      if(box===screen)continue;
+      const {x,z,w,d}=box;
+      const loX=Math.max(0,Math.floor((x-w/2+31)/4)),hiX=Math.min(15,Math.floor((x+w/2+33)/4));
+      const loZ=Math.max(0,Math.floor((z-d/2+49)/4)),hiZ=Math.min(20,Math.floor((z+d/2+51)/4));
+      for(let j=loZ;j<=hiZ;j++)for(let i=loX;i<=hiX;i++)grid[j*16+i].push(box);
+    }
+    return (p,r=0)=>{
+      const x=Math.floor((p.x+32)/4),z=Math.floor((p.z+50)/4);
+      const list=r<=1&&x>=0&&x<16&&z>=0&&z<21?grid[z*16+x]:boxes;
+      for(let i=0;i<list.length;i++)if(inside(p,list[i],r))return true;
+      return inside(p,screen,r);
+    };
+  }
+  const touching=pointIndex(solid),besideCover=pointIndex(vision);
+  const overlap=(p,r)=>!onMap(p)||touching(p,r);
   function hit(a,b,box,pad=0){
     const dx=b.x-a.x,dz=b.z-a.z;
     const rx=box.w/2+pad,rz=box.d/2+pad;
     if(Math.abs(a.x+b.x-2*box.x)>Math.abs(dx)+2*rx||Math.abs(a.z+b.z-2*box.z)>Math.abs(dz)+2*rz)return false;
     return Math.abs((a.x-box.x)*dz-(a.z-box.z)*dx)<=rx*Math.abs(dz)+rz*Math.abs(dx);
   }
+  // Pack immovable rectangles once. For a line of sight or a path segment
+  // the direction and midpoint are common to every intersection test.
+  function segmentIndex(boxes){
+    const fixed=boxes.filter(o=>o!==screen);
+    const rects=new Float64Array(fixed.length*4);
+    fixed.forEach(({x,z,w,d},i)=>rects.set([x,z,w/2,d/2],i*4));
+    return (a,b,pad=0)=>{
+      const ax=a.x,az=a.z,dx=b.x-ax,dz=b.z-az;
+      const sx=ax+b.x,sz=az+b.z,w=Math.abs(dx),d=Math.abs(dz);
+      for(let i=0;i<rects.length;i+=4){
+        const x=rects[i],rx=rects[i+2]+pad;
+        if(Math.abs(sx-2*x)>w+2*rx)continue;
+        const z=rects[i+1],rz=rects[i+3]+pad;
+        if(Math.abs(sz-2*z)>d+2*rz)continue;
+        if(Math.abs((ax-x)*dz-(az-z)*dx)<=rx*d+rz*w)return true;
+      }
+      return hit(a,b,screen,pad);
+    };
+  }
+  const hitsSolid=segmentIndex(solid),hitsVision=segmentIndex(vision);
   // The source flags only remove a prop from its original mount. Possession
   // and the item currently in hand belong to one player, even in co-op.
   const lockTools=[
@@ -645,7 +691,7 @@ function schoolCore() {
   const steamCloud=shape(26,-26,3.8,1.8);
   const steamAt=t=>Math.max(0,Math.sin(t*.78));
   function blocked(a,b,g) {
-    return vision.some(o=>hit(a,b,o))||doorPanels(g).some(o=>hit(a,b,o))||
+    return hitsVision(a,b)||doorPanels(g).some(o=>hit(a,b,o))||
       (steamAt(g.elapsed)>.68&&hit(a,b,steamCloud)&&dist(a,b)>2.5);
   }
   function roomAt(p){
@@ -667,18 +713,30 @@ function schoolCore() {
     free[i]=onMap(p)&&!navigation.some(o=>inside(p,o,.31));
     if(free[i])gateAt[i]=barriers.findIndex(o=>inside(p,o,.31))+1;
   }
+  const hitsNavigation=segmentIndex(navigation);
   function nearest(p){
-    const center=clamp(Math.floor(p.x*2+64),0,cols-1)+clamp(Math.floor(p.z*2+100),0,rows-1)*cols;
+    const cx=clamp(Math.floor(p.x*2+64),0,cols-1),cz=clamp(Math.floor(p.z*2+100),0,rows-1);
+    const center=cx+cz*cols;
     if(free[center])return center;
     let best=-1,score=Infinity;
-    for(let i=0;i<size;i++)if(free[i]){
-      const {x,z}=cell(i),cost=(p.x-x)**2+(p.z-z)**2;if(cost<score){score=cost;best=i;}
+    // Most blocked endpoints are one cell away from a free one. Double
+    // the search area until no point outside can beat the current best.
+    for(let r=1;r<2*Math.max(cols,rows);r*=2){
+      const left=Math.max(0,cx-r),right=Math.min(cols-1,cx+r);
+      for(let j=Math.max(0,cz-r);j<=Math.min(rows-1,cz+r);j++){
+        for(let i=j*cols+left;i<=j*cols+right;i++)if(free[i]){
+          const {x,z}=cell(i),cost=(p.x-x)**2+(p.z-z)**2;
+          if(cost<score||cost===score&&i<best){score=cost;best=i;}
+        }
+      }
+      if(score<(r*.5+.25)**2&&p.x>=-32&&p.x<=32&&p.z>=-50&&p.z<=34)break;
     }
     return best;
   }
   function path(a,b,g,precise=false) {
     const start=nearest(a),finish=nearest(b);
-    const obstacles=g?navigation.concat(barriers.filter((_,i)=>locked(g,i))):navigation;
+    const gates=g?barriers.filter((_,i)=>locked(g,i)):[];
+    const obstructed=(from,to,pad)=>hitsNavigation(from,to,pad)||gates.some(o=>hit(from,to,o,pad));
     prev.fill(-1);
     queue[0]=start;prev[start]=start;
     let tail=1;
@@ -700,14 +758,14 @@ function schoolCore() {
     // When recovering from an obstructed corner, rejoin the path at the
     // centre of a reachable cell instead of cutting across the first turn.
     const anchor=cell(start);
-    if(precise&&dist(a,anchor)>.045&&!obstacles.some(o=>hit(a,anchor,o,.27)))pts.unshift(anchor);
+    if(precise&&dist(a,anchor)>.045&&!obstructed(a,anchor,.27))pts.unshift(anchor);
     const out=[];
     let from=a;
     for(let i=0;i<pts.length;){
       let j=pts.length-1;
-      while(j>i&&obstacles.some(o=>hit(from,pts[j],o,.31)))j--;
-      if(i===0&&j===0&&dist(from,anchor)>.045&&obstacles.some(o=>hit(from,pts[j],o,.27))&&
-        !obstacles.some(o=>hit(from,anchor,o,.27)))out.push(anchor);
+      while(j>i&&obstructed(from,pts[j],.31))j--;
+      if(i===0&&j===0&&dist(from,anchor)>.045&&obstructed(from,pts[j],.27)&&
+        !obstructed(from,anchor,.27))out.push(anchor);
       from=pts[j];out.push(from);i=j+1;
     }
     return out;
@@ -892,7 +950,7 @@ function schoolCore() {
   const leanReach=.64;
   function nearCover(g,p){
     return handsFree(p)&&!p.jump&&!p.shove&&
-      (vision.some(o=>inside(p,o,.91))||doorPanels(g).some(o=>inside(p,o,.91)));
+      (besideCover(p,.91)||doorPanels(g).some(o=>inside(p,o,.91)));
   }
   function safeLean(g,p,offset){
     if(!offset||!nearCover(g,p))return 0;
@@ -901,7 +959,7 @@ function schoolCore() {
       const d=Math.sign(offset)*Math.min(Math.abs(offset),leanReach*i/8);
       if(i<8&&Math.abs(offset)<=leanReach*i/8)continue;
       const q={x:p.x+d*dx,z:p.z+d*dz};
-      if(onMap(q)&&!vision.some(o=>hit(p,q,o,.16))&&!panes.some(o=>hit(p,q,o,.16))&&
+      if(onMap(q)&&!hitsVision(p,q,.16)&&!panes.some(o=>hit(p,q,o,.16))&&
          !panels.some(o=>hit(p,q,o,.16)))return d;
     }
     return 0;
@@ -1006,7 +1064,7 @@ function schoolCore() {
       const dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
       const dot=-(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))/Math.max(len,.001);
       if((dot<.72&&len>.18)||len>1.75||len+.4*(1-dot)>score)continue;
-      if(solid.some(o=>hit(p,q,o,.06))||doorPanels(g).some(o=>hit(p,q,o,.06)))continue;
+      if(hitsSolid(p,q,.06)||doorPanels(g).some(o=>hit(p,q,o,.06)))continue;
       best=q;score=len+.4*(1-dot);
     }
     return best;
@@ -1112,7 +1170,7 @@ function schoolCore() {
       for(const turn of [0,.48,-.48,.96,-.96,1.44,-1.44,2,-2,2.52,-2.52,Math.PI]){
         const a=p.yaw+turn;
         const q={x:p.x-radius*Math.sin(a),z:p.z-radius*Math.cos(a)};
-        if(!onMap(q)||solid.some(b=>hit(p,q,b,.19))||panels.some(b=>hit(p,q,b,.19)))continue;
+        if(!onMap(q)||hitsSolid(p,q,.19)||panels.some(b=>hit(p,q,b,.19)))continue;
         if(sites.some(b=>!b.y&&Math.abs(q.x-b.x)<.47&&Math.abs(q.z-b.z)<.38))continue;
         if(g.satchel.owner===null&&dist(q,g.satchel)<.48)continue;
         if(!g.drops.some(o=>dist(o,q)<.405))return q;
@@ -1168,7 +1226,7 @@ function schoolCore() {
       moving:true,shooter:shoot?p.id:null,ignore:ignoreMask(g)};
     // Keep the release on this side of even a thin door.
     const hand={x:p.x+.42*sx+.12*sz,z:p.z+.42*sz-.12*sx};
-    if(!solid.some(o=>hit(p,hand,o,ballRadius))&&!doorPanels(g).some(o=>hit(p,hand,o,ballRadius))){
+    if(!hitsSolid(p,hand,ballRadius)&&!doorPanels(g).some(o=>hit(p,hand,o,ballRadius))){
       b.x=hand.x;b.z=hand.z;
     }
     if(shoot&&aimingAtHoop(p)){
@@ -1283,7 +1341,7 @@ function schoolCore() {
     for(let i=0;i<steps;i++){
       const next={x:o.x+b.vx*h,z:o.z+b.vz*h};
       // Stop on the near side of a wall. Even the smallest key must be recoverable.
-      if((b.vx||b.vz)&&(!onMap(next)||solid.some(q=>hit(o,next,q,.22))||panels.some(q=>hit(o,next,q,.22)))){
+      if((b.vx||b.vz)&&(!onMap(next)||hitsSolid(o,next,.22)||panels.some(q=>hit(o,next,q,.22)))){
         b.vx=b.vz=0;b.vy=Math.min(b.vy,0);
       }else Object.assign(o,next);
       b.y+=(b.vy-gravity*h*.5)*h;b.vy-=gravity*h;
@@ -1699,7 +1757,7 @@ function schoolCore() {
   }
   function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
-    const direct=!(inAisle&&openStalls.some(o=>hit(m,goal,o,.31)))&&!solid.some(o=>hit(m,goal,o,.3))&&!doorPanels(g).some(o=>!o.closed&&hit(m,goal,o,.3))&&
+    const direct=!(inAisle&&openStalls.some(o=>hit(m,goal,o,.31)))&&!hitsSolid(m,goal,.3)&&!doorPanels(g).some(o=>!o.closed&&hit(m,goal,o,.3))&&
       !barriers.some((o,i)=>locked(g,i)&&hit(m,goal,o,.3));
     if(m.repath<=0||!m.goal||dist(m.goal,goal)>1.65||(!direct&&m.direct)){
       m.goal={x:goal.x,z:goal.z};
@@ -1745,7 +1803,7 @@ function schoolCore() {
         const q=cell(nearest(m)),d=dist(m,q);
         const step=Math.min(1,pace*dt/Math.max(.001,d));
         const back={x:m.x+(q.x-m.x)*step,z:m.z+(q.z-m.z)*step};
-        if(fits(back)&&!solid.some(o=>hit(m,q,o,.27)))Object.assign(m,back);
+        if(fits(back)&&!hitsSolid(m,q,.27))Object.assign(m,back);
       }
     }
   }
@@ -1822,7 +1880,7 @@ function schoolCore() {
       }
     }
     m.smile=clamp(m.smile+(target?dt/1.2:m.seen>0?0:-dt),0,1);
-    const clear=target&&!solid.some(o=>hit(m,target,o,.31))&&!doorPanels(g).some(o=>hit(m,target,o,.31));
+    const clear=target&&!hitsSolid(m,target,.31)&&!doorPanels(g).some(o=>hit(m,target,o,.31));
     if((m.dash||m.warning)&&(!clear||target.id!==m.dashTarget)){
       m.dash=m.warning=0;m.dashAt=time+d.cool;
     }else if(m.dash){
@@ -1836,7 +1894,7 @@ function schoolCore() {
     }
     if(!(m.watch>time&&target&&dist(m,target)>5)&&!m.inspect?.wait)
       drive(g,m,goal,dt,speed(g,!!target,m));
-    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!solid.some(o=>hit(m,p,o)));
+    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!hitsSolid(m,p));
     if(victim)catchPlayer(g,m,victim);
   }
   function step(g,dt){
@@ -1986,17 +2044,31 @@ function rasterRenderer(surface){
     let baseB=(left-ax)*stepB+(top-ay)*changeB;
     let baseC=(left-ax)*stepC+(top-ay)*changeC;
     const dzb=zb-za,dzc=zc-za;
+    // Clip long spans to the three edges before visiting pixels. A floor
+    // or a wall crossing the near plane can otherwise test the whole screen.
+    const wide=right-left>18,stepA=-stepB-stepC;
+    const invB=1/stepB,invC=1/stepC,invA=1/stepA;
+    const buZ=bu*zb,bvZ=bv*zb,cuZ=cu*zc,cvZ=cv*zc;
     for(let y=top;y<=bottom;y++){
-      let b=baseB,c=baseC,at=y*width+left;
-      for(let x=left;x<=right;x++,at++,b+=stepB,c+=stepC){
+      let start=0,end=right-left;
+      if(wide){
+        const edgeB=(-.000011-baseB)*invB,edgeC=(-.000011-baseC)*invC;
+        const edgeA=(baseB+baseC-1.000011)*invA;
+        if(stepB>0)start=Math.max(start,edgeB);else if(stepB<0)end=Math.min(end,edgeB);
+        if(stepC>0)start=Math.max(start,edgeC);else if(stepC<0)end=Math.min(end,edgeC);
+        if(stepA>0)start=Math.max(start,edgeA);else if(stepA<0)end=Math.min(end,edgeA);
+        start=Math.ceil(start);
+      }
+      let b=baseB+start*stepB,c=baseC+start*stepC,at=y*width+left+start;
+      for(let x=start;x<=end;x++,at++,b+=stepB,c+=stepC){
         if(b<-.00001||c<-.00001||b+c>1.00001)continue;
         const inv=za+dzb*b+dzc*c;
         if(depth[at]>=inv)continue;
         let tint=activeTint;
         if(activeMap){
           const a=(1-b-c)*za;
-          const u=(a*au+b*zb*bu+c*zc*cu)/inv;
-          const v=(a*av+b*zb*bv+c*zc*cv)/inv;
+          const u=(a*au+b*buZ+c*cuZ)/inv;
+          const v=(a*av+b*bvZ+c*cvZ)/inv;
           const col=Math.max(0,Math.min(activeMap.w-1,Math.floor(u*activeMap.w)));
           const row=Math.max(0,Math.min(activeMap.h-1,Math.floor((1-v)*activeMap.h)));
           const k=(row*activeMap.w+col)*4,data=activeMap.data;
@@ -2110,7 +2182,8 @@ function rasterRenderer(surface){
         let cool=sky*.29;
         let spec=0;
         cone*=.36+.64*Math.abs(facing);
-        if(teamLight.count.value)cone+=teamLight.power(x,y,z,axis);
+        if(teamLight.count.value&&(kind<=6||kind===9||kind===12||kind===13&&d>=.4))
+          cone+=teamLight.power(x,y,z,axis);
         if(kind===1){
           tint=y>1.43?0xc0ad8e:0x295a47;
           if(noise<.265)tint=0x897563;
@@ -2293,12 +2366,14 @@ float teammateLight(vec3 n){
     vec3 delta=pos-teamPos[i].xyz;
     float sq=dot(delta,delta);
     if(sq>256.||sq<.005)continue;
-    vec3 ray=delta*inversesqrt(sq);
-    float alignment=dot(ray,teamAim[i]);
-    if(alignment<=.90)continue;
+    float along=dot(delta,teamAim[i]);
+    if(along<=0.||along*along<=.81*sq)continue;
+    float invDist=inversesqrt(sq);
+    vec3 ray=delta*invDist;
+    float alignment=along*invDist;
     float angle=fract(atan(delta.z,delta.x+.00001)*.15915494+1.);
     float stop=texture2D(teamDepth,vec2(angle,(float(i)+.5)/4.)).r*16.;
-    if(length(delta.xz)>stop+.13)continue;
+    if(dot(delta.xz,delta.xz)>(stop+.13)*(stop+.13))continue;
     sum+=teamPos[i].w*smoothstep(.90,.981,alignment)*(.29+.81*max(0.,dot(-ray,n)))/(1.+.035*sq);
   }
   return sum;
@@ -2335,7 +2410,8 @@ void main(){
   float cone=(1.-smoothstep(.20,.46,a))*.68+.32*exp(-a*a*5.);
   cone+=.035*exp(-abs(a-.315)*76.);
   float torchPower=torch*cone*max(0.,dot(n,normalize(v))) / (1.+dist*dist*.035);
-  if(teamCount>0)torchPower+=teammateLight(n);
+  if(teamCount>0&&(kind<6.5||(kind>8.5&&kind<9.5)||(kind>11.5&&kind<13.5)))
+    torchPower+=teammateLight(n);
   vec3 shade=(vec3(.158,.191,.242)+n.y*.044)*(.24+.76*mains);
   vec3 overhead=vec3(3.75-mod(x+3.75,7.5),3.4-y,mod(depth+4.,8.)-4.);
   if(lab){
@@ -2485,30 +2561,42 @@ const batches=new Map();
 function piece(parent,geometry,x,y,z,color,kind,rotation=[0,0,0],map=white) {
   if(!batches.has(parent)) batches.set(parent,new Map());
   const batch=batches.get(parent);
-  if(!batch.has(map)) batch.set(map,{position:[],normal:[],uv:[],paint:[],surface:[]});
+  if(!batch.has(map)) batch.set(map,{position:[],normal:[],uv:[],paint:[],surface:[],indices:[]});
   const data=batch.get(map);
   const c=new T.Color(color).convertLinearToSRGB();
   const matrix=new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation));
   matrix.setPosition(x,y,z);
   geometry.applyMatrix4(matrix);
-  const g=geometry.index ? geometry.toNonIndexed():geometry;
-  const {position,normal,uv}=g.attributes;
-  for(let i=0;i<position.count;i++){
+  const {position,normal,uv}=geometry.attributes;
+  const index=geometry.index?.array;
+  // Keep the original shared vertices on the GPU. The CPU rasterizer
+  // consumes consecutive triangles, so expand directly into its batch.
+  const indexed=typeof gl!=='undefined'&&gl;
+  const offset=data.surface.length,count=index?.length??position.count;
+  if(indexed)for(let k=0;k<count;k++)data.indices.push(offset+(index?index[k]:k));
+  const size=indexed?position.count:count;
+  for(let k=0;k<size;k++){
+    const i=!indexed&&index?index[k]:k;
     data.position.push(position.getX(i),position.getY(i),position.getZ(i));
     data.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
     data.uv.push(uv?uv.getX(i):0,uv?uv.getY(i):0);
     data.paint.push(c.r,c.g,c.b);
     data.surface.push(kind);
   }
-  g.dispose(); geometry.dispose();
+  geometry.dispose();
 }
 function bake() {
   for(const [parent,batch] of batches) for(const [map,data] of batch){
     const geometry=new T.BufferGeometry();
-    for(const [k,size] of Object.entries({position:3,normal:3,paint:3,surface:1,uv:2})){
+    if(data.indices.length)geometry.setIndex(data.indices);
+    geometry.setAttribute('surface',new T.Uint8BufferAttribute(data.surface,1));
+    for(const [k,size] of Object.entries({position:3,normal:3,paint:3,uv:2})){
       geometry.setAttribute(k,new T.Float32BufferAttribute(data[k],size));
     }
     const mesh=new T.Mesh(geometry,material(map));
+    // The local transform is already baked into these vertices. Hinges,
+    // hands and other animated parents still move their child meshes.
+    mesh.matrixAutoUpdate=false;
     parent.add(mesh);
   }
   batches.clear();
@@ -2617,19 +2705,39 @@ const teamLight=(()=>{
     invX[j]=1/Math.cos(angle);invZ[j]=1/Math.sin(angle);
   }
   const stops=new Float32Array(rays);
+  // A fresh server snapshot has fresh objects even if no door has moved.
+  // Keep the depth map when the actual silhouettes are unchanged.
+  let silhouettes;
+  function samePanels(a,b){
+    if(a===b)return true;
+    if(!a||a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++){
+      const p=a[i],q=b[i];
+      if(p.x!==q.x||p.z!==q.z||p.w!==q.w||p.d!==q.d)return false;
+    }
+    return true;
+  }
   function trace(x,z,boxes){
     for(const box of boxes){
       const dx=box.x-x,dz=box.z-z,w=box.w/2,d=box.d/2;
       if(Math.abs(dx)>range+w||Math.abs(dz)>range+d)continue;
-      for(let j=0;j<rays;j++){
-        const x1=(dx-w)*invX[j],x2=(dx+w)*invX[j],z1=(dz-d)*invZ[j],z2=(dz+d)*invZ[j];
-        const near=Math.max(0,Math.min(x1,x2),Math.min(z1,z2));
-        if(near<stops[j]&&near<=Math.min(Math.max(x1,x2),Math.max(z1,z2)))stops[j]=near;
+      // Ray directions have constant signs within each quarter turn.
+      // Skip entire quadrants behind the obstacle and order the faces once.
+      for(let q=0;q<4;q++){
+        const sx=q===0||q===3?1:-1,sz=q<2?1:-1;
+        if(dx*sx< -w||dz*sz< -d)continue;
+        const x1=dx-sx*w,x2=dx+sx*w,z1=dz-sz*d,z2=dz+sz*d;
+        const end=(q+1)*rays/4;
+        for(let j=q*rays/4;j<end;j++){
+          const near=Math.max(0,x1*invX[j],z1*invZ[j]);
+          if(near<stops[j]&&near<=Math.min(x2*invX[j],z2*invZ[j]))stops[j]=near;
+        }
       }
     }
   }
   function update(g,viewer,dt,flicker){
     count.value=0;
+    let panels;
     for(const q of g.players){
       if(q===viewer||!core.handsFree(q))continue;
       const pulse=q.pulseUntil>g.elapsed;
@@ -2642,9 +2750,12 @@ const teamLight=(()=>{
       const yaw=old.player===q.id&&!pulse?old.yaw+Math.atan2(Math.sin(q.yaw-old.yaw),Math.cos(q.yaw-old.yaw))*(1-Math.exp(-dt*27)):q.yaw;
       dirs[i].set(-Math.sin(yaw)*c,Math.sin(pitch),-Math.cos(yaw)*c);
       old.player=q.id;old.yaw=yaw;
-      const panels=core.doorPanels(g);
-      if(old.x===eye.x&&old.z===eye.z&&old.panels===panels)continue;
-      old.x=eye.x;old.z=eye.z;old.panels=panels;
+      if(!panels){
+        panels=core.doorPanels(g);
+        if(!samePanels(silhouettes,panels))silhouettes=panels;
+      }
+      if(old.x===eye.x&&old.z===eye.z&&old.panels===silhouettes)continue;
+      old.x=eye.x;old.z=eye.z;old.panels=silhouettes;
       stops.fill(range);
       trace(eye.x,eye.z,core.vision);
       trace(eye.x,eye.z,panels);
@@ -2659,11 +2770,13 @@ const teamLight=(()=>{
       const pos=origins[i],aim=dirs[i],dx=x-pos.x,dy=y-pos.y,dz=z-pos.z;
       const sq=dx*dx+dy*dy+dz*dz;
       if(sq>range*range||sq<.005)continue;
-      const dist=Math.sqrt(sq),alignment=(dx*aim.x+dy*aim.y+dz*aim.z)/dist;
-      if(alignment<=.90)continue;
+      const dot=dx*aim.x+dy*aim.y+dz*aim.z;
+      if(dot<=0||dot*dot<=.81*sq)continue;
       const angle=Math.atan2(dz,dx)/tau;
       const j=Math.floor((angle-Math.floor(angle))*rays)%rays;
-      if(Math.sqrt(dx*dx+dz*dz)>data[(i*rays+j)*4]*range/255+.13)continue;
+      const reach=data[(i*rays+j)*4]*range/255+.13;
+      if(dx*dx+dz*dz>reach*reach)continue;
+      const dist=Math.sqrt(sq),alignment=dot/dist;
       const facing=(axis<2?dx:axis<4?dy:dz)*(axis%2?1:-1)/dist;
       const u=Math.min(1,(alignment-.90)/.081);
       sum+=pos.w*u*u*(3-2*u)*(.29+.81*Math.max(0,facing))/(1+.035*sq);
@@ -2692,7 +2805,12 @@ for(const [x,z,w,d] of [[0,0,64,36],[0,-42,64,16],[-26,-26,4,16],[26,-26,4,16]])
   box(world,x,-.08,z,w,.16,d,0xffffff,2);
   box(world,x,3.54,z,w,.18,d,0xb7b9aa,3);
 }
+// Only opaque floor-to-ceiling sections, split at every opening. Glass,
+// partial walls, swinging doors and the stairwell never hide a whole batch.
+const wallSpans=[];
 function wallModel(x,z,w,d){
+  const across=w>d,center=across?x:z,extent=Math.max(w,d)/2;
+  wallSpans.push({across,plane:across?z:x,lo:center-extent+.02,hi:center+extent-.02});
   block(x,1.725,z,w,3.45,d,0xffffff,1);
   block(x,.071,z,w+.055,.142,d+.055,0x423629,4);
   block(x,1.425,z,w+.013,.035,d+.013,0x2a3731);
@@ -2718,6 +2836,38 @@ for(const {x,z,w,d} of core.walls){
       block(X,.267,z+.185,.216,.047,.05,0xd39849,0,[0,.36,0]);
     }
   }else wallModel(x,z,w,d);
+}
+function behindWall(eye,{min,max}){
+  if(eye.y<=0||eye.y>=3.45)return false;
+  for(const {across,plane,lo,hi} of wallSpans){
+    const origin=across?eye.z:eye.x,delta=plane-origin;
+    if(Math.abs(delta)<.18)continue;
+    const a=across?min.z:min.x,b=across?max.z:max.x;
+    if(delta>0?a<=plane+.12:b>=plane-.12)continue;
+    // Both faces of the bounding box must project strictly inside the
+    // same wall. This keeps glimpses through doors and around corners.
+    const u=across?eye.x:eye.z,left=(across?min.x:min.z)-u,right=(across?max.x:max.z)-u;
+    const f=delta/(a-origin),g=delta/(b-origin),near=Math.max(f,g);
+    if(u+Math.min(f*left,g*left)<=lo||u+Math.max(f*right,g*right)>=hi)continue;
+    if(eye.y+(min.y-eye.y)*near>.01&&eye.y+(max.y-eye.y)*near<3.44)return true;
+  }
+  return false;
+}
+function staticVisibility(){
+  const meshes=[];
+  // Only direct, baked children of identity sector groups have world
+  // coordinates in their vertex buffers. Moving objects keep normal culling.
+  for(const group of groups.values())for(const mesh of group.children){
+    if(!mesh.geometry?.attributes.surface||mesh.matrixAutoUpdate)continue;
+    mesh.geometry.computeBoundingBox();
+    meshes.push(mesh);
+  }
+  const previous=new T.Vector3(Infinity,Infinity,Infinity);
+  return eye=>{
+    if(previous.equals(eye))return;
+    previous.copy(eye);
+    for(const mesh of meshes)mesh.visible=!behindWall(eye,mesh.geometry.boundingBox);
+  };
 }
 for(const {x,z,w,d,label,vertical,hinge,leaf} of core.doors){
   const len=vertical?d:w;
@@ -4818,15 +4968,26 @@ function resetMix(){
 }
 
 const $=id=>document.getElementById(id);
+function hudText(id,value){
+  const el=$(id);
+  if(el.textContent!==value)el.textContent=value;
+}
+function setHidden(el,value){
+  if(el.hidden!==!!value)el.hidden=!!value;
+}
+function meterValue(id,value){
+  const el=$(id),rounded=Math.round(value*10)/10;
+  if(el.value!==rounded)el.value=rounded;
+}
 const screenEl=$('screen'),panelEl=$('panel');
 const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
 const keys=new Set();
 let gameState=null,myId=1,screenName='main',network=null,lastEvent=0,deadAt=0;
-let yaw=0,pitch=0,low=false,hiddenUI=false,watch=0,walking=0,bob=0,total=0;
+let yaw=0,pitch=0,hiddenUI=false,watch=0,walking=0,bob=0,total=0;
 let lockerIndex=-1,peekYaw=0,peekPitch=0;
-let noteTimer=0,scareTimer=0,firstFrame=0,failures=0;
+let noteTimer=0,scareTimer=0,firstFrame=0;
 let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
 let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
@@ -4912,12 +5073,35 @@ function lockerLens(index){
   $('veil').classList.toggle('inside',index>=0);
   setLens();
 }
+// Change only the 3D render target. The DOM HUD stays at full resolution.
+const budgets=[1160000,620000,325000,220000];
+let qualityStep=0,slowFrames=0,fastFrames=0;
+function autoQuality(fps,interval){
+  if(options.quality!=='auto'||screenName!=='play'||document.hidden||interval>2000){
+    slowFrames=fastFrames=0;
+    return;
+  }
+  // The software renderer already caps the first two levels at 262k pixels.
+  const firstDrop=gl?1:2;
+  slowFrames=fps<(qualityStep>=2?22:28)?slowFrames+1:0;
+  fastFrames=fps>=54?fastFrames+1:0;
+  if(qualityStep<budgets.length-1&&slowFrames>=(qualityStep>=2?3:2)){
+    qualityStep=qualityStep?qualityStep+1:firstDrop;
+  }else if(qualityStep&&fastFrames>=10){
+    qualityStep=qualityStep===firstDrop?0:qualityStep-1;
+  }else return;
+  slowFrames=fastFrames=0;
+  resize();
+}
 function resize(){
   const w=Math.max(innerWidth,1),h=Math.max(innerHeight,1);
   camera.aspect=w/h;
   setLens();
-  const cap=options.quality==='eco'||low?325000:options.quality==='high'?2100000:1160000;
-  renderer.setPixelRatio(Math.min(Math.max(1,devicePixelRatio),Math.sqrt(cap/(w*h))));
+  const cap=options.quality==='eco'?325000:options.quality==='high'?2100000:budgets[qualityStep];
+  const ratio=Math.min(Math.max(1,devicePixelRatio),Math.sqrt(cap/(w*h)));
+  if(resize.w===w&&resize.h===h&&resize.ratio===ratio&&resize.cap===cap)return;
+  Object.assign(resize,{w,h,ratio,cap});
+  renderer.setPixelRatio(ratio);
   renderer.setSize(w,h,false);motes.visible=cap>340000;
 }
 function apply(){
@@ -4984,6 +5168,24 @@ function howTo(){
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
   setRules();
 }
+// Read the actual round trip of gameplay requests. No extra ping packets.
+function showPing(net,now){
+  const el=$('ping');
+  if(!net){
+    if(!el.hidden)el.hidden=true;
+    return;
+  }
+  if(!el.hidden&&now<net.nextPingDraw)return;
+  el.hidden=false;
+  net.nextPingDraw=now+200;
+  const sample=net.timings?.at(-1);
+  const stale=now-net.last>1500;
+  const ms=sample?Math.round(sample.rtt):null;
+  const label=stale?'Нет ответа':ms===null?'Пинг —':'Пинг '+ms+' мс';
+  const level=stale?'bad':ms===null?'wait':ms<100?'good':ms<200?'slow':'bad';
+  if(el.textContent!==label)el.textContent=label;
+  if(el.dataset.level!==level)el.dataset.level=level;
+}
 function refreshConnection(){
   const el=$('roomLatency');
   if(!el||!network?.timings?.length)return;
@@ -5023,7 +5225,7 @@ function settings(){
   voice.panel();
   for(const key of ['sensitivity','volume','fov','quality']){
     $(key).oninput=e=>{
-      if(key==='quality'){options.quality=e.target.value;low=false;failures=0;}
+      if(key==='quality'){options.quality=e.target.value;qualityStep=slowFrames=fastFrames=0;}
       else {options[key]=+e.target.value;e.target.nextSibling.value=e.target.value;}
       apply();
     };
@@ -5119,6 +5321,7 @@ function resume(fromServer=false){
 }
 function enter(g){
   if(typeof pigToy!=='undefined')pigToy.reset();
+  $('ping').hidden=true;
   gameState=g;lastEvent=0;watch=0;hiddenUI=false;queue=[];inputNumber=0;
   deadAt=0;noteTimer=0;nextScare=14;illusion=null;blackout=0;cameraShock=false;resetMix();
   firstFrame=0;walking=bob=0;
@@ -5181,13 +5384,15 @@ function decodeFrame(net,reply){
   if(reply.error||reply.busy)return;
   const patch=reply.changes;
   if(!patch){
-    net.snapshot=reply.frame&&reply.game?{frame:reply.frame,round:reply.round,game:reply.game}:null;
+    const {frame,round,game,id,secret,code,members,settings,version}=reply;
+    net.snapshot=frame&&game?{frame,round,game,room:{id,secret,code,members,settings,version}}:null;
   }else{
     const snapshot=net.snapshot;
     if(!snapshot||snapshot.frame!==patch.base||snapshot.round!==reply.round){
       net.snapshot=null;
       throw Error('Missing room frame');
     }
+    if(!reply.members)Object.assign(reply,snapshot.room);
     const game=snapshot.game;
     function update(row,{_remove,...fields}){
       for(const key of _remove||[])delete row[key];
@@ -5196,7 +5401,8 @@ function decodeFrame(net,reply){
     update(game,patch.fields);
     patch.players.forEach((v,i)=>update(game.players[i],v));
     patch.enemies.forEach((v,i)=>update(game.enemies[i],v));
-    game.events=game.events.concat(patch.events).filter(e=>e.s>game.seq-20);
+    if(game.seq!==undefined&&(patch.events.length||game.events[0]?.s<=game.seq-20))
+      game.events=game.events.concat(patch.events).filter(e=>e.s>game.seq-20);
     snapshot.frame=reply.frame;
     delete reply.changes;
   }
@@ -5207,6 +5413,7 @@ function decodeFrame(net,reply){
 // One flight at a time, retaining the game's existing input acknowledgements.
 async function roomExchange(net,msg,signal){
   msg.base=net.snapshot?.frame||'';
+  if(msg.base)msg.compact=true;
   // Voice uses the existing authenticated request, including the HTTP fallback.
   // It is optional and a WebRTC failure must never stop the room's input loop.
   const audio=typeof voice==='undefined'?null:voice;
@@ -6783,7 +6990,7 @@ const pigToy=(()=>{
       source.onended=null;source.stop();source=null;
     }
     grip.visible=false;
-    $('pigCaption').hidden=$('pigAction').hidden=true;
+    setHidden($('pigCaption'),true);setHidden($('pigAction'),true);
   }
   function reset(){
     stop();played=-1;raised=0;lastOut=false;tipUntil=0;startSize=0;
@@ -6806,7 +7013,7 @@ const pigToy=(()=>{
     const caption=$('pigCaption');
     const words=at>=0&&at<2.96?'Зачем сзади этой игрушки-свиньи сделали дырку?':
       at>=3.66&&at<6?'Даже не хочу думать, чё с ней делали там.':'';
-    caption.hidden=!words||hiddenUI||pin!==null||keys.has('KeyJ');
+    setHidden(caption,!words||hiddenUI||pin!==null||keys.has('KeyJ'));
     if(caption.textContent!==words)caption.textContent=words;
     return at+spot.voiceAt;
   }
@@ -6826,13 +7033,13 @@ const pigToy=(()=>{
       if(lastOut!==toy.out){
         lastOut=toy.out;tipUntil=ready?age+3.1:spot.ready+7;
       }
-      action.hidden=!ready||!$('pigCaption').hidden||age>tipUntil||hiddenUI||pin!==null||keys.has('KeyJ')||keys.has('Tab')||!!viewer.equipped&&!toy.out;
+      setHidden(action,!ready||!$('pigCaption').hidden||age>tipUntil||hiddenUI||pin!==null||keys.has('KeyJ')||keys.has('Tab')||!!viewer.equipped&&!toy.out);
       const hint=toy.out?'ЛКМ · сжать　 I · осмотреть　 G · убрать　 Q · бросить':'G · Достать свинку';
       if(!action.hidden&&action.textContent!==hint)action.textContent=hint;
     }
     raised=free&&(!viewer.equipped||toy.out)?clamp01(raised+(toy.out?1:-1)*dt*4.4):0;
     grip.visible=free&&raised>0;
-    $('reticle').hidden=!!(grip.visible&&toy.out&&(!ready||time-toy.inspectAt<4.2));
+    setHidden($('reticle'),grip.visible&&toy.out&&(!ready||time-toy.inspectAt<4.2));
     if(!grip.visible)return;
     const {lifting:inspect,turn,back,adjust,age:phase}=inspection(age,toy,time);
     const lift=age<.55?1:ease(raised,0,1);
@@ -7116,10 +7323,10 @@ function drawInventory(g,p){
   $('reticle').classList.toggle('onRim',aimed);
   const inspect=p.pig&&g.elapsed-p.pig.at<core.pig.ready;
   const selected=findWheel.active();
-  wheel.hidden=!selected;
+  setHidden(wheel,!selected);
   const expanded=free&&keys.has('Tab')&&!inspect&&!selected;
-  bag.hidden=!expanded;
-  quick.hidden=!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden;
+  setHidden(bag,!expanded);
+  setHidden(quick,!free||expanded||inspect||!!selected||!$('starter').hidden||!$('pigAction').hidden||!$('pigCaption').hidden);
   if(selected){drawFindWheel(wheel,core.carriedFinds(p),selected.id);return;}
   if(quick.hidden&&bag.hidden)return;
   const node=expanded?bag:quick;
@@ -7312,7 +7519,9 @@ function renderActors(g,p,viewer,dt,t){
   }
 }
 let exitProgress=0;
+const showSchool=staticVisibility();
 function environment(g,t,dt){
+  showSchool(camera.position);
   const roomTime=g.elapsed+(network&&g===gameState?clamp((performance.now()-network.last)*.001,0,.5):0);
   doorModels.forEach((leaves,i)=>{
     const angle=core.doorAngle(g,i,roomTime);
@@ -7387,49 +7596,50 @@ function objective(g){
   return task;
 }
 function hud(g,p){
-  $('location').textContent=core.zone(p)+'   /   '+timeText(g.elapsed);
-  $('task').textContent=objective(g);
+  showPing(network,performance.now());
+  hudText('location',core.zone(p)+'   /   '+timeText(g.elapsed));
+  hudText('task',objective(g));
   squad(g,p);
-  $('battery').value=p.energy;$('stamina').value=p.stamina;
-  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells;
+  meterValue('battery',p.energy);meterValue('stamina',p.stamina);
+  hudText('batteryLabel','Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells);
   const load=core.loadCount(p),capacity=core.capacity(g,p);
-  $('bagLabel').textContent='Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':'');
+  hudText('bagLabel','Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':''));
   $('bagLabel').classList.toggle('full',load>=capacity);
   const teammate=core.pushTarget(g,p);
-  $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
+  hudText('actions',[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
-    p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　');
+    p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　'));
   const hint=$('leanHint');
-  hint.hidden=!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active();
+  setHidden(hint,!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active());
   if(!hint.hidden){
     const text=Math.abs(p.lean)>.03?(p.lean<0?'‹  Наклон влево':'Наклон вправо  ›'):'Зажми колёсико · Выглянуть';
     if(hint.textContent!==text)hint.textContent=text;
     hint.classList.toggle('leaning',Math.abs(p.lean)>.03);
   }
   if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
-  $('notice').hidden=performance.now()>noteTimer;
-  $('starter').hidden=performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null;
+  setHidden($('notice'),performance.now()>noteTimer);
+  setHidden($('starter'),performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null);
   const action=core.prompt(g,p);
   if(action?.kind!=='panel'||!['code','switches'].includes(core.goal(g)))pin=null;
   if(pin!==null&&pinUnlocked!==g.unlocked){pin='';pinUnlocked=g.unlocked;}
-  $('pin').hidden=pin===null;
+  setHidden($('pin'),pin===null);
   if(pin!==null){
     const count=g.unlocked?3:4;
-    $('pin').innerHTML='<b>'+(g.unlocked?'ПОРЯДОК ТУМБЛЕРОВ':'КОД РУБИЛЬНИКА')+'</b><strong>'+pin.padEnd(count,'_')+'</strong>Цифры · Enter — подтвердить<br>Backspace — стереть　E — выйти';
+    const text='<b>'+(g.unlocked?'ПОРЯДОК ТУМБЛЕРОВ':'КОД РУБИЛЬНИКА')+'</b><strong>'+pin.padEnd(count,'_')+'</strong>Цифры · Enter — подтвердить<br>Backspace — стереть　E — выйти';
+    if($('pin')._value!==text)$('pin').innerHTML=$('pin')._value=text;
   }
-  $('journal').hidden=!keys.has('KeyJ')||pin!==null;
+  setHidden($('journal'),!keys.has('KeyJ')||pin!==null);
   drawInventory(g,p);
   if(!$('journal').hidden){
     const html=journalText(g,p);
     if($('journal')._value!==html){$('journal').innerHTML=html;$('journal')._value=html;$('journal').scrollTop=0;}
   }
   const swinging=action?.kind==='door'&&g.elapsed-g.swings[action.index]?.start<core.swingDuration;
-  $('prompt').hidden=!action||pin!==null||swinging;
-  if(action)$('prompt').textContent='E　'+action.label+(p.cam>=0?'　·　Пробел — сменить камеру':p.restore?' · '+Math.floor(50*p.restore)+'%':'');
+  setHidden($('prompt'),p.hp==='up'&&(!action||pin!==null||swinging));
+  if(action)hudText('prompt','E　'+action.label+(p.cam>=0?'　·　Пробел — сменить камеру':p.restore?' · '+Math.floor(50*p.restore)+'%':''));
   if(p.hp!=='up'){
-    $('prompt').hidden=false;
     const status=p.hp==='down'?'Помощь нужна за '+Math.ceil(p.bleed)+' с':p.hp==='out'?'Ты снаружи':'Ты погиб';
-    $('prompt').textContent=status+'　·　Наблюдение за '+viewTarget(g,p).name+'　·　Пробел';
+    hudText('prompt',status+'　·　Наблюдение за '+viewTarget(g,p).name+'　·　Пробел');
   }
 }
 function lookBy(horizontal,vertical){
@@ -7471,7 +7681,7 @@ function renderRound(g,dt,t){
   handleEvents(g);
   const surveillance=viewer.cam>=0;
   const hiding=viewer.hidden>=0;
-  $('camView').hidden=!surveillance||!active;
+  setHidden($('camView'),!surveillance||!active);
   const fault=staticAt>0&&g.elapsed>=staticAt&&g.elapsed<staticAt+1.6;
   $('camView').classList.toggle('fault',fault&&options.flicker);
   if(surveillance){
@@ -7527,7 +7737,7 @@ function menuScene(t,dt){
   light.value=.58;lamp.visible=false;flashFace.visible=false;
   environment(background,t,dt);
   renderActors(background,null,null,dt,t);
-  $('clock').textContent='23:47:'+String(Math.floor(t)%60).padStart(2,'0');
+  hudText('clock','23:47:'+String(Math.floor(t)%60).padStart(2,'0'));
 }
 // During the introduction time belongs to the server. Interpolate only
 // the movie camera locally. No gameplay inputs before the first live tick.
@@ -7587,8 +7797,8 @@ function frame(now) {
   frames++;
   if(now-stamp>1050){
     const value=Math.round(frames*1000/(now-stamp));
-    $('fps').textContent=value+' FPS';
-    if(options.quality==='auto'&&value<28&&!low&&++failures>=2){low=true;resize();}
+    hudText('fps',value+' FPS');
+    autoQuality(value,now-stamp);
     frames=0;stamp=now;
   }
   if(!document.body.dataset.ready)document.body.dataset.ready='true';

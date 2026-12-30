@@ -162,7 +162,9 @@ function renderActors(g,p,viewer,dt,t){
   }
 }
 let exitProgress=0;
+const showSchool=staticVisibility();
 function environment(g,t,dt){
+  showSchool(camera.position);
   const roomTime=g.elapsed+(network&&g===gameState?clamp((performance.now()-network.last)*.001,0,.5):0);
   doorModels.forEach((leaves,i)=>{
     const angle=core.doorAngle(g,i,roomTime);
@@ -237,49 +239,50 @@ function objective(g){
   return task;
 }
 function hud(g,p){
-  $('location').textContent=core.zone(p)+'   /   '+timeText(g.elapsed);
-  $('task').textContent=objective(g);
+  showPing(network,performance.now());
+  hudText('location',core.zone(p)+'   /   '+timeText(g.elapsed));
+  hudText('task',objective(g));
   squad(g,p);
-  $('battery').value=p.energy;$('stamina').value=p.stamina;
-  $('batteryLabel').textContent='Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells;
+  meterValue('battery',p.energy);meterValue('stamina',p.stamina);
+  hudText('batteryLabel','Фонарик '+(p.torch&&p.hidden<0&&p.cam<0?'':'выкл. ')+Math.ceil(p.energy)+'% · B '+core.amount(p,'cell')+'/'+core.levels[g.d].cells);
   const load=core.loadCount(p),capacity=core.capacity(g,p);
-  $('bagLabel').textContent='Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':'');
+  hudText('bagLabel','Занято '+load+'/'+capacity+(core.hasSatchel(g,p)?' · ранец':''));
   $('bagLabel').classList.toggle('full',load>=capacity);
   const teammate=core.pushTarget(g,p);
-  $('actions').textContent=[teammate?'Z · Толкнуть '+teammate.name:'',
+  hudText('actions',[teammate?'Z · Толкнуть '+teammate.name:'',
     p.pulseReady>g.elapsed?'Вспышка '+Math.ceil(p.pulseReady-g.elapsed)+' с':'',
-    p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　');
+    p.equipped!=='ball'&&core.amount(p,'ball')?'T · Мяч':''].filter(Boolean).join('　'));
   const hint=$('leanHint');
-  hint.hidden=!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active();
+  setHidden(hint,!core.nearCover(g,p)||pin!==null||keys.has('Tab')||keys.has('KeyJ')||!!findWheel.active());
   if(!hint.hidden){
     const text=Math.abs(p.lean)>.03?(p.lean<0?'‹  Наклон влево':'Наклон вправо  ›'):'Зажми колёсико · Выглянуть';
     if(hint.textContent!==text)hint.textContent=text;
     hint.classList.toggle('leaning',Math.abs(p.lean)>.03);
   }
   if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
-  $('notice').hidden=performance.now()>noteTimer;
-  $('starter').hidden=performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null;
+  setHidden($('notice'),performance.now()>noteTimer);
+  setHidden($('starter'),performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null);
   const action=core.prompt(g,p);
   if(action?.kind!=='panel'||!['code','switches'].includes(core.goal(g)))pin=null;
   if(pin!==null&&pinUnlocked!==g.unlocked){pin='';pinUnlocked=g.unlocked;}
-  $('pin').hidden=pin===null;
+  setHidden($('pin'),pin===null);
   if(pin!==null){
     const count=g.unlocked?3:4;
-    $('pin').innerHTML='<b>'+(g.unlocked?'ПОРЯДОК ТУМБЛЕРОВ':'КОД РУБИЛЬНИКА')+'</b><strong>'+pin.padEnd(count,'_')+'</strong>Цифры · Enter — подтвердить<br>Backspace — стереть　E — выйти';
+    const text='<b>'+(g.unlocked?'ПОРЯДОК ТУМБЛЕРОВ':'КОД РУБИЛЬНИКА')+'</b><strong>'+pin.padEnd(count,'_')+'</strong>Цифры · Enter — подтвердить<br>Backspace — стереть　E — выйти';
+    if($('pin')._value!==text)$('pin').innerHTML=$('pin')._value=text;
   }
-  $('journal').hidden=!keys.has('KeyJ')||pin!==null;
+  setHidden($('journal'),!keys.has('KeyJ')||pin!==null);
   drawInventory(g,p);
   if(!$('journal').hidden){
     const html=journalText(g,p);
     if($('journal')._value!==html){$('journal').innerHTML=html;$('journal')._value=html;$('journal').scrollTop=0;}
   }
   const swinging=action?.kind==='door'&&g.elapsed-g.swings[action.index]?.start<core.swingDuration;
-  $('prompt').hidden=!action||pin!==null||swinging;
-  if(action)$('prompt').textContent='E　'+action.label+(p.cam>=0?'　·　Пробел — сменить камеру':p.restore?' · '+Math.floor(50*p.restore)+'%':'');
+  setHidden($('prompt'),p.hp==='up'&&(!action||pin!==null||swinging));
+  if(action)hudText('prompt','E　'+action.label+(p.cam>=0?'　·　Пробел — сменить камеру':p.restore?' · '+Math.floor(50*p.restore)+'%':''));
   if(p.hp!=='up'){
-    $('prompt').hidden=false;
     const status=p.hp==='down'?'Помощь нужна за '+Math.ceil(p.bleed)+' с':p.hp==='out'?'Ты снаружи':'Ты погиб';
-    $('prompt').textContent=status+'　·　Наблюдение за '+viewTarget(g,p).name+'　·　Пробел';
+    hudText('prompt',status+'　·　Наблюдение за '+viewTarget(g,p).name+'　·　Пробел');
   }
 }
 function lookBy(horizontal,vertical){
@@ -321,7 +324,7 @@ function renderRound(g,dt,t){
   handleEvents(g);
   const surveillance=viewer.cam>=0;
   const hiding=viewer.hidden>=0;
-  $('camView').hidden=!surveillance||!active;
+  setHidden($('camView'),!surveillance||!active);
   const fault=staticAt>0&&g.elapsed>=staticAt&&g.elapsed<staticAt+1.6;
   $('camView').classList.toggle('fault',fault&&options.flicker);
   if(surveillance){
@@ -377,7 +380,7 @@ function menuScene(t,dt){
   light.value=.58;lamp.visible=false;flashFace.visible=false;
   environment(background,t,dt);
   renderActors(background,null,null,dt,t);
-  $('clock').textContent='23:47:'+String(Math.floor(t)%60).padStart(2,'0');
+  hudText('clock','23:47:'+String(Math.floor(t)%60).padStart(2,'0'));
 }
 // During the introduction time belongs to the server. Interpolate only
 // the movie camera locally. No gameplay inputs before the first live tick.
@@ -437,8 +440,8 @@ function frame(now) {
   frames++;
   if(now-stamp>1050){
     const value=Math.round(frames*1000/(now-stamp));
-    $('fps').textContent=value+' FPS';
-    if(options.quality==='auto'&&value<28&&!low&&++failures>=2){low=true;resize();}
+    hudText('fps',value+' FPS');
+    autoQuality(value,now-stamp);
     frames=0;stamp=now;
   }
   if(!document.body.dataset.ready)document.body.dataset.ready='true';

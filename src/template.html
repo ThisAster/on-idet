@@ -61,7 +61,13 @@ output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mo
 #objective{position:absolute;left:3vw;top:4.3vh;padding:8px 13px;border-left:3px solid var(--gold);background:linear-gradient(90deg,#030608b8,transparent)}
 #task{font-weight:bold;font-size:clamp(17px,1.55vw,24px)}
 #location{color:#cddfe9;font-size:14px}
-#fps{position:absolute;right:3vw;top:4.3vh;font:14px var(--mono);text-align:right;color:#dfedea}
+#stats{position:absolute;right:3vw;top:4.3vh;display:flex;align-items:center;gap:14px;font:14px/1 var(--mono);font-variant-numeric:tabular-nums;color:#dfedea}
+#ping{display:flex;align-items:center;gap:7px;white-space:nowrap;color:#c2eed7}
+#ping::before{content:'';width:14px;height:12px;background:linear-gradient(currentColor 0 0) 0 100%/3px 4px,linear-gradient(currentColor 0 0) 50% 100%/3px 8px,linear-gradient(currentColor 0 0) 100% 100%/3px 12px;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #000)}
+#ping[data-level="slow"]{color:#ffce80}
+#ping[data-level="bad"]{color:#ff9482}
+#ping[data-level="wait"]{color:#cad2dc}
+@media(max-width:710px){#stats{font-size:12px;gap:8px;top:1.6vh}}
 #team{position:absolute;right:3vw;top:9vh;text-align:right}
 #prompt,#notice,#starter{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);background:#04090cdb;padding:10px 20px;text-align:center;max-width:90vw;width:max-content}
 #notice{bottom:auto;top:16%;font-size:18px;max-width:min(530px,85vw);white-space:pre-line}
@@ -218,7 +224,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="camView" hidden><div class="rec"></div></div>
 <div id="hud" hidden>
 <div id="journal" hidden></div><div id="pin" hidden></div><div id="reticle"></div><div id="objective"><div id="location" class="label"></div><div id="task"></div></div>
-<div id="fps"></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
+<div id="stats"><span id="ping" hidden></span><span id="fps"></span></div><div id="team"></div><div id="notice" hidden></div><div id="prompt" hidden></div>
 <div id="meters">Бег<progress id="stamina" value="100" max="100"></progress><span id="batteryLabel">Фонарик</span><progress id="battery" value="100" max="100"></progress><div id="bagLabel"></div><span id="actions"></span></div>
 <div id="starter"><kbd>WASD</kbd> ходить　 <kbd>E</kbd> действие　 <kbd>Tab</kbd> инвентарь　 <kbd>1–9</kbd> взять в руку　 <kbd>Q</kbd> бросить</div>
 <div id="quick" hidden></div><section id="inventory" aria-label="Инвентарь" hidden></section>

@@ -122,12 +122,14 @@ float teammateLight(vec3 n){
     vec3 delta=pos-teamPos[i].xyz;
     float sq=dot(delta,delta);
     if(sq>256.||sq<.005)continue;
-    vec3 ray=delta*inversesqrt(sq);
-    float alignment=dot(ray,teamAim[i]);
-    if(alignment<=.90)continue;
+    float along=dot(delta,teamAim[i]);
+    if(along<=0.||along*along<=.81*sq)continue;
+    float invDist=inversesqrt(sq);
+    vec3 ray=delta*invDist;
+    float alignment=along*invDist;
     float angle=fract(atan(delta.z,delta.x+.00001)*.15915494+1.);
     float stop=texture2D(teamDepth,vec2(angle,(float(i)+.5)/4.)).r*16.;
-    if(length(delta.xz)>stop+.13)continue;
+    if(dot(delta.xz,delta.xz)>(stop+.13)*(stop+.13))continue;
     sum+=teamPos[i].w*smoothstep(.90,.981,alignment)*(.29+.81*max(0.,dot(-ray,n)))/(1.+.035*sq);
   }
   return sum;
@@ -164,7 +166,8 @@ void main(){
   float cone=(1.-smoothstep(.20,.46,a))*.68+.32*exp(-a*a*5.);
   cone+=.035*exp(-abs(a-.315)*76.);
   float torchPower=torch*cone*max(0.,dot(n,normalize(v))) / (1.+dist*dist*.035);
-  if(teamCount>0)torchPower+=teammateLight(n);
+  if(teamCount>0&&(kind<6.5||(kind>8.5&&kind<9.5)||(kind>11.5&&kind<13.5)))
+    torchPower+=teammateLight(n);
   vec3 shade=(vec3(.158,.191,.242)+n.y*.044)*(.24+.76*mains);
   vec3 overhead=vec3(3.75-mod(x+3.75,7.5),3.4-y,mod(depth+4.,8.)-4.);
   if(lab){
@@ -314,30 +317,42 @@ const batches=new Map();
 function piece(parent,geometry,x,y,z,color,kind,rotation=[0,0,0],map=white) {
   if(!batches.has(parent)) batches.set(parent,new Map());
   const batch=batches.get(parent);
-  if(!batch.has(map)) batch.set(map,{position:[],normal:[],uv:[],paint:[],surface:[]});
+  if(!batch.has(map)) batch.set(map,{position:[],normal:[],uv:[],paint:[],surface:[],indices:[]});
   const data=batch.get(map);
   const c=new T.Color(color).convertLinearToSRGB();
   const matrix=new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation));
   matrix.setPosition(x,y,z);
   geometry.applyMatrix4(matrix);
-  const g=geometry.index ? geometry.toNonIndexed():geometry;
-  const {position,normal,uv}=g.attributes;
-  for(let i=0;i<position.count;i++){
+  const {position,normal,uv}=geometry.attributes;
+  const index=geometry.index?.array;
+  // Keep the original shared vertices on the GPU. The CPU rasterizer
+  // consumes consecutive triangles, so expand directly into its batch.
+  const indexed=typeof gl!=='undefined'&&gl;
+  const offset=data.surface.length,count=index?.length??position.count;
+  if(indexed)for(let k=0;k<count;k++)data.indices.push(offset+(index?index[k]:k));
+  const size=indexed?position.count:count;
+  for(let k=0;k<size;k++){
+    const i=!indexed&&index?index[k]:k;
     data.position.push(position.getX(i),position.getY(i),position.getZ(i));
     data.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
     data.uv.push(uv?uv.getX(i):0,uv?uv.getY(i):0);
     data.paint.push(c.r,c.g,c.b);
     data.surface.push(kind);
   }
-  g.dispose(); geometry.dispose();
+  geometry.dispose();
 }
 function bake() {
   for(const [parent,batch] of batches) for(const [map,data] of batch){
     const geometry=new T.BufferGeometry();
-    for(const [k,size] of Object.entries({position:3,normal:3,paint:3,surface:1,uv:2})){
+    if(data.indices.length)geometry.setIndex(data.indices);
+    geometry.setAttribute('surface',new T.Uint8BufferAttribute(data.surface,1));
+    for(const [k,size] of Object.entries({position:3,normal:3,paint:3,uv:2})){
       geometry.setAttribute(k,new T.Float32BufferAttribute(data[k],size));
     }
     const mesh=new T.Mesh(geometry,material(map));
+    // The local transform is already baked into these vertices. Hinges,
+    // hands and other animated parents still move their child meshes.
+    mesh.matrixAutoUpdate=false;
     parent.add(mesh);
   }
   batches.clear();

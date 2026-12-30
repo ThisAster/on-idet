@@ -50,17 +50,31 @@ function rasterRenderer(surface){
     let baseB=(left-ax)*stepB+(top-ay)*changeB;
     let baseC=(left-ax)*stepC+(top-ay)*changeC;
     const dzb=zb-za,dzc=zc-za;
+    // Clip long spans to the three edges before visiting pixels. A floor
+    // or a wall crossing the near plane can otherwise test the whole screen.
+    const wide=right-left>18,stepA=-stepB-stepC;
+    const invB=1/stepB,invC=1/stepC,invA=1/stepA;
+    const buZ=bu*zb,bvZ=bv*zb,cuZ=cu*zc,cvZ=cv*zc;
     for(let y=top;y<=bottom;y++){
-      let b=baseB,c=baseC,at=y*width+left;
-      for(let x=left;x<=right;x++,at++,b+=stepB,c+=stepC){
+      let start=0,end=right-left;
+      if(wide){
+        const edgeB=(-.000011-baseB)*invB,edgeC=(-.000011-baseC)*invC;
+        const edgeA=(baseB+baseC-1.000011)*invA;
+        if(stepB>0)start=Math.max(start,edgeB);else if(stepB<0)end=Math.min(end,edgeB);
+        if(stepC>0)start=Math.max(start,edgeC);else if(stepC<0)end=Math.min(end,edgeC);
+        if(stepA>0)start=Math.max(start,edgeA);else if(stepA<0)end=Math.min(end,edgeA);
+        start=Math.ceil(start);
+      }
+      let b=baseB+start*stepB,c=baseC+start*stepC,at=y*width+left+start;
+      for(let x=start;x<=end;x++,at++,b+=stepB,c+=stepC){
         if(b<-.00001||c<-.00001||b+c>1.00001)continue;
         const inv=za+dzb*b+dzc*c;
         if(depth[at]>=inv)continue;
         let tint=activeTint;
         if(activeMap){
           const a=(1-b-c)*za;
-          const u=(a*au+b*zb*bu+c*zc*cu)/inv;
-          const v=(a*av+b*zb*bv+c*zc*cv)/inv;
+          const u=(a*au+b*buZ+c*cuZ)/inv;
+          const v=(a*av+b*bvZ+c*cvZ)/inv;
           const col=Math.max(0,Math.min(activeMap.w-1,Math.floor(u*activeMap.w)));
           const row=Math.max(0,Math.min(activeMap.h-1,Math.floor((1-v)*activeMap.h)));
           const k=(row*activeMap.w+col)*4,data=activeMap.data;
@@ -174,7 +188,8 @@ function rasterRenderer(surface){
         let cool=sky*.29;
         let spec=0;
         cone*=.36+.64*Math.abs(facing);
-        if(teamLight.count.value)cone+=teamLight.power(x,y,z,axis);
+        if(teamLight.count.value&&(kind<=6||kind===9||kind===12||kind===13&&d>=.4))
+          cone+=teamLight.power(x,y,z,axis);
         if(kind===1){
           tint=y>1.43?0xc0ad8e:0x295a47;
           if(noise<.265)tint=0x897563;

@@ -17,7 +17,12 @@ for(const [x,z,w,d] of [[0,0,64,36],[0,-42,64,16],[-26,-26,4,16],[26,-26,4,16]])
   box(world,x,-.08,z,w,.16,d,0xffffff,2);
   box(world,x,3.54,z,w,.18,d,0xb7b9aa,3);
 }
+// Only opaque floor-to-ceiling sections, split at every opening. Glass,
+// partial walls, swinging doors and the stairwell never hide a whole batch.
+const wallSpans=[];
 function wallModel(x,z,w,d){
+  const across=w>d,center=across?x:z,extent=Math.max(w,d)/2;
+  wallSpans.push({across,plane:across?z:x,lo:center-extent+.02,hi:center+extent-.02});
   block(x,1.725,z,w,3.45,d,0xffffff,1);
   block(x,.071,z,w+.055,.142,d+.055,0x423629,4);
   block(x,1.425,z,w+.013,.035,d+.013,0x2a3731);
@@ -43,6 +48,38 @@ for(const {x,z,w,d} of core.walls){
       block(X,.267,z+.185,.216,.047,.05,0xd39849,0,[0,.36,0]);
     }
   }else wallModel(x,z,w,d);
+}
+function behindWall(eye,{min,max}){
+  if(eye.y<=0||eye.y>=3.45)return false;
+  for(const {across,plane,lo,hi} of wallSpans){
+    const origin=across?eye.z:eye.x,delta=plane-origin;
+    if(Math.abs(delta)<.18)continue;
+    const a=across?min.z:min.x,b=across?max.z:max.x;
+    if(delta>0?a<=plane+.12:b>=plane-.12)continue;
+    // Both faces of the bounding box must project strictly inside the
+    // same wall. This keeps glimpses through doors and around corners.
+    const u=across?eye.x:eye.z,left=(across?min.x:min.z)-u,right=(across?max.x:max.z)-u;
+    const f=delta/(a-origin),g=delta/(b-origin),near=Math.max(f,g);
+    if(u+Math.min(f*left,g*left)<=lo||u+Math.max(f*right,g*right)>=hi)continue;
+    if(eye.y+(min.y-eye.y)*near>.01&&eye.y+(max.y-eye.y)*near<3.44)return true;
+  }
+  return false;
+}
+function staticVisibility(){
+  const meshes=[];
+  // Only direct, baked children of identity sector groups have world
+  // coordinates in their vertex buffers. Moving objects keep normal culling.
+  for(const group of groups.values())for(const mesh of group.children){
+    if(!mesh.geometry?.attributes.surface||mesh.matrixAutoUpdate)continue;
+    mesh.geometry.computeBoundingBox();
+    meshes.push(mesh);
+  }
+  const previous=new T.Vector3(Infinity,Infinity,Infinity);
+  return eye=>{
+    if(previous.equals(eye))return;
+    previous.copy(eye);
+    for(const mesh of meshes)mesh.visible=!behindWall(eye,mesh.geometry.boundingBox);
+  };
 }
 for(const {x,z,w,d,label,vertical,hinge,leaf} of core.doors){
   const len=vertical?d:w;

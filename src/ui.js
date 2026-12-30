@@ -1,13 +1,24 @@
 const $=id=>document.getElementById(id);
+function hudText(id,value){
+  const el=$(id);
+  if(el.textContent!==value)el.textContent=value;
+}
+function setHidden(el,value){
+  if(el.hidden!==!!value)el.hidden=!!value;
+}
+function meterValue(id,value){
+  const el=$(id),rounded=Math.round(value*10)/10;
+  if(el.value!==rounded)el.value=rounded;
+}
 const screenEl=$('screen'),panelEl=$('panel');
 const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
 const keys=new Set();
 let gameState=null,myId=1,screenName='main',network=null,lastEvent=0,deadAt=0;
-let yaw=0,pitch=0,low=false,hiddenUI=false,watch=0,walking=0,bob=0,total=0;
+let yaw=0,pitch=0,hiddenUI=false,watch=0,walking=0,bob=0,total=0;
 let lockerIndex=-1,peekYaw=0,peekPitch=0;
-let noteTimer=0,scareTimer=0,firstFrame=0,failures=0;
+let noteTimer=0,scareTimer=0,firstFrame=0;
 let nextScare=14,illusion=null,blackout=0,cameraShock=false;
 let queue=[],inputNumber=0,packetTimer=0,activeController=null;
 let introAt=0,staticAt=0,lockTimer=null,skipHold=0,skipSent=false,pin=null;
@@ -93,12 +104,35 @@ function lockerLens(index){
   $('veil').classList.toggle('inside',index>=0);
   setLens();
 }
+// Change only the 3D render target. The DOM HUD stays at full resolution.
+const budgets=[1160000,620000,325000,220000];
+let qualityStep=0,slowFrames=0,fastFrames=0;
+function autoQuality(fps,interval){
+  if(options.quality!=='auto'||screenName!=='play'||document.hidden||interval>2000){
+    slowFrames=fastFrames=0;
+    return;
+  }
+  // The software renderer already caps the first two levels at 262k pixels.
+  const firstDrop=gl?1:2;
+  slowFrames=fps<(qualityStep>=2?22:28)?slowFrames+1:0;
+  fastFrames=fps>=54?fastFrames+1:0;
+  if(qualityStep<budgets.length-1&&slowFrames>=(qualityStep>=2?3:2)){
+    qualityStep=qualityStep?qualityStep+1:firstDrop;
+  }else if(qualityStep&&fastFrames>=10){
+    qualityStep=qualityStep===firstDrop?0:qualityStep-1;
+  }else return;
+  slowFrames=fastFrames=0;
+  resize();
+}
 function resize(){
   const w=Math.max(innerWidth,1),h=Math.max(innerHeight,1);
   camera.aspect=w/h;
   setLens();
-  const cap=options.quality==='eco'||low?325000:options.quality==='high'?2100000:1160000;
-  renderer.setPixelRatio(Math.min(Math.max(1,devicePixelRatio),Math.sqrt(cap/(w*h))));
+  const cap=options.quality==='eco'?325000:options.quality==='high'?2100000:budgets[qualityStep];
+  const ratio=Math.min(Math.max(1,devicePixelRatio),Math.sqrt(cap/(w*h)));
+  if(resize.w===w&&resize.h===h&&resize.ratio===ratio&&resize.cap===cap)return;
+  Object.assign(resize,{w,h,ratio,cap});
+  renderer.setPixelRatio(ratio);
   renderer.setSize(w,h,false);motes.visible=cap>340000;
 }
 function apply(){
@@ -165,6 +199,24 @@ function howTo(){
     '<nav>'+button('begin','Войти в школу',true)+button('main','Назад')+'</nav>');
   setRules();
 }
+// Read the actual round trip of gameplay requests. No extra ping packets.
+function showPing(net,now){
+  const el=$('ping');
+  if(!net){
+    if(!el.hidden)el.hidden=true;
+    return;
+  }
+  if(!el.hidden&&now<net.nextPingDraw)return;
+  el.hidden=false;
+  net.nextPingDraw=now+200;
+  const sample=net.timings?.at(-1);
+  const stale=now-net.last>1500;
+  const ms=sample?Math.round(sample.rtt):null;
+  const label=stale?'Нет ответа':ms===null?'Пинг —':'Пинг '+ms+' мс';
+  const level=stale?'bad':ms===null?'wait':ms<100?'good':ms<200?'slow':'bad';
+  if(el.textContent!==label)el.textContent=label;
+  if(el.dataset.level!==level)el.dataset.level=level;
+}
 function refreshConnection(){
   const el=$('roomLatency');
   if(!el||!network?.timings?.length)return;
@@ -204,7 +256,7 @@ function settings(){
   voice.panel();
   for(const key of ['sensitivity','volume','fov','quality']){
     $(key).oninput=e=>{
-      if(key==='quality'){options.quality=e.target.value;low=false;failures=0;}
+      if(key==='quality'){options.quality=e.target.value;qualityStep=slowFrames=fastFrames=0;}
       else {options[key]=+e.target.value;e.target.nextSibling.value=e.target.value;}
       apply();
     };
@@ -300,6 +352,7 @@ function resume(fromServer=false){
 }
 function enter(g){
   if(typeof pigToy!=='undefined')pigToy.reset();
+  $('ping').hidden=true;
   gameState=g;lastEvent=0;watch=0;hiddenUI=false;queue=[];inputNumber=0;
   deadAt=0;noteTimer=0;nextScare=14;illusion=null;blackout=0;cameraShock=false;resetMix();
   firstFrame=0;walking=bob=0;

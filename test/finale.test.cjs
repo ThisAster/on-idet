@@ -105,6 +105,9 @@ test('Delta sync survives prediction, missing replies, room serialization, priva
   p.shove={x:1,z:0,at:g.elapsed};
   const changed=await sync();
   assert(wire.changes);assert(JSON.stringify(wire).length<fullBytes/2);
+  assert(!('members' in wire)&&!('secret' in wire));
+  for(const field of ['code','members','id','secret','settings','version'])
+    assert.deepEqual(changed[field],initial[field]);
   assert.equal(changed.game.players.at(-1).x,p.x);
   assert.equal(changed.game.players.at(-1).inventory.length,0);
   assert.equal(changed.game.events.some(e=>e.type==='digit'),false);
@@ -120,7 +123,9 @@ test('Delta sync survives prediction, missing replies, room serialization, priva
   Object.assign(room,clone(room));
   await sync();assert(wire.changes);
   roomRequest(room,{kind:'leave',secret:team[0].secret},room.tick);
-  assert.equal((await sync()).game.players.length,2);
+  const smaller=await sync();
+  assert.equal(smaller.game.players.length,2);
+  assert.deepEqual(smaller.members.map(m=>m.id),team.slice(1).map(m=>m.id));
   assert(wire.game);
 });
 
