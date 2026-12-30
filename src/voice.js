@@ -2,6 +2,7 @@
 // room. Microphone samples travel over a separate, gated WebRTC audio track.
 const voice=(()=>{
   const links=new Map(),volumes=new Map(),retry=new Map();
+  const voiceGain=who=>volumes.get(who)??150;
   const states=['Выкл.','Молчу','Шёпот','Разговор','Крик'];
   const waveBars='<i></i><i></i><i></i><i></i><i></i>';
   const supported=()=>typeof RTCPeerConnection==='function'&&typeof AudioContext==='function';
@@ -112,7 +113,7 @@ const voice=(()=>{
     const current=$('voicePanel');
     if(current)current.remove();
     const peersHtml=network.members.filter(m=>m.id!==myId).map(m=>
-      '<label>'+safeText(m.name)+'<span><input type="range" min="0" max="150" step="5" data-voice-gain="'+m.id+'" value="'+(volumes.get(m.id)??100)+'"><output>'+(volumes.get(m.id)??100)+'%</output></span></label>').join('');
+      '<label>'+safeText(m.name)+'<span><input type="range" min="0" max="250" step="5" data-voice-gain="'+m.id+'" value="'+voiceGain(m.id)+'"><output>'+voiceGain(m.id)+'%</output></span></label>').join('');
     const inputs=devices.map((d,i)=>'<option value="'+safeText(d.deviceId)+'">'+safeText(d.label||'Микрофон '+(i+1))+'</option>').join('');
     const supportedHere=supported()&&!!navigator.mediaDevices?.getUserMedia;
     const canListen=supported()&&window.isSecureContext;
@@ -269,7 +270,7 @@ const voice=(()=>{
       if(!link.gain)continue;
       const other=g?.players.find(x=>x.id===who);
       const channel=stage(g,me);
-      let gain=(volumes.get(who)??100)/100,pan=0,wall=false;
+      let gain=voiceGain(who)/100,pan=0,wall=false;
       if(!live()||!peerInfo(who)||channel!==stage(g,other))gain=0;
       else if(channel==='live'){
         const dx=other.x-me.x,dz=other.z-me.z;

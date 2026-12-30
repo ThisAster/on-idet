@@ -38,14 +38,14 @@ test('Tools remain accessible before unlocking, including the guard key route',(
   for(const q of [...core.lockTools,core.guardKey])assert(core.path(p,q,g).length);
   for(let n=1;n<80;n++){
     const g=solo(n);
-    assert(!core.lockTools.some(t=>t.room===core.zone(g.enemy)));
+    for(const m of g.enemies)assert(!core.lockTools.some(t=>t.room===core.zone(m)));
   }
 });
 test('Solo run opens the five barriers and escapes with parts from the archive and cellar',()=>{
   const g=solo(19),p=g.players[0];
   // Isolate map reachability from the AI. Walk each route and operate every
   // handle via the real prompt, with the same collision checks as a client.
-  g.enemy.rest=1000;
+  for(const e of g.enemies)e.rest=1000;
   function walkTo(point){
     const path=core.path(p,point,g);
     assert(path.length||core.dist(p,point)<1,JSON.stringify([p.x,p.z,point]));
@@ -103,7 +103,7 @@ test('Only host can change locks, ready votes reset, and tools survive collector
   Object.assign(q,outside[2]);use(g,q,core.lockGates[2],'door');
   assert(!g.locks.open[2]);
   const key=g.drops.find(o=>o.item.kind==='med');
-  assert(key);g.enemy.rest=100;
+  assert(key);for(const e of g.enemies)e.rest=100;
   for(let n=0;n<10;n++)core.step(g,.05);
   Object.assign(q,{x:p.x,z:p.z,pitch:-.9});
   use(g,q,key,'pickup');assert.equal(core.amount(q,'med'),1);

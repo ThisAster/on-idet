@@ -7,7 +7,7 @@ const team=[{id:1,name:'Нина',color:2},{id:2,name:'Макс',color:3}];
 
 function start(){
   const g=core.start(team,()=>.32,{locks:true});
-  Object.assign(g.enemy,{rest:1000,x:30,z:4});
+  for(const e of g.enemies)Object.assign(e,{rest:1000,x:30,z:4});
   return [g,...g.players];
 }
 function wait(g,t){
@@ -57,10 +57,10 @@ test('Four stalls stop movement and sight, open, close from inside, flush once a
     p.yaw=-yaw;core.act(g,p,'use');wait(g,.38);assert(!g.stalls[i].open);
     p.yaw=yaw;p.pitch=-.81;
     assert.equal(core.prompt(g,p).kind,'flush');
-    Object.assign(g.enemy,{x:-16,z:-43,noise:null});
+    Object.assign(g.enemies[0],{x:-16,z:-43,noise:null});
     core.act(g,p,'use');core.act(g,q,'use');
     assert.equal(g.events.filter(e=>e.type==='flush').length,1);
-    assert.equal(g.enemy.noise.z,s.z);
+    assert.equal(g.enemies[0].noise.z,s.z);
     wait(g,4.1);core.act(g,q,'use');assert.equal(g.events.filter(e=>e.type==='flush').length,2);
     p.yaw=-yaw;core.act(g,p,'use');wait(g,.4);
     core.walk(g,p,[1,0,-yaw,0,0,0],.64);
@@ -115,8 +115,9 @@ test('A throw attracts a patrolling enemy at landing, never changes a chase or l
     use(g,p,core.finds[0],'find');
     Object.assign(p,{x:0,z:14,yaw:0,pitch:0,safe:100});
     q.safe=100;
-    const m=g.enemy;
+    const m=g.enemies[0];
     Object.assign(m,{x:0,z:0});
+    for(const other of g.enemies.slice(1))Object.assign(other,{x:1,z:2});
     if(mode==='chase'||mode==='late')Object.assign(m,{state:'chase',target:q.id,seen:2});
     if(mode==='lostSight')Object.assign(m,{state:'search',seen:2});
     if(mode==='final')g.power=true;
@@ -124,6 +125,10 @@ test('A throw attracts a patrolling enemy at landing, never changes a chase or l
     if(mode==='late')Object.assign(m,{state:'patrol',target:null,seen:0});
     wait(g,1.3);
     assert.equal(g.events.filter(e=>e.type==='drop').length,1);
+    for(const other of g.enemies.slice(1)){
+      if(mode==='final')assert.equal(other.noise,null);
+      else assert.equal(other.noise.z,g.drops[0].z);
+    }
     if(mode==='patrol'){
       assert.equal(m.noise.z,g.drops[0].z);
       m.rest=0;wait(g,.16);
@@ -187,7 +192,7 @@ test('Co-op snapshots share the ball, retries do not duplicate it and leaving sp
   const a=roomRequest(room,{kind:'create'},now),b=roomRequest(room,{kind:'join'},now);
   const send=(m,inputs=[],kind='sync')=>roomRequest(room,{secret:m.secret,kind,ready:true,inputs,round:room.round},now);
   send(b,[],'ready');send(a,[],'start');send(a,[[1,'skip']]);send(b,[[1,'skip']]);
-  const g=room.game,[p,q]=g.players;g.enemy.rest=99;
+  const g=room.game,[p,q]=g.players;for(const e of g.enemies)e.rest=99;
   face(g,p,g.ball,'ball');face(g,q,g.ball,'ball');
   send(a,[[2,'use']]);send(b,[[2,'use']]);
   assert.equal(core.amount(p,'ball')+core.amount(q,'ball'),1);
@@ -202,18 +207,18 @@ test('Leaning changes the line of sight on both corners without moving the feet'
   for(const side of [-1,1]){
     const [g,p,q]=start();
     Object.assign(p,{x:-3.46*side,z:10.58,yaw:0});
-    Object.assign(g.enemy,{x:0,z:5,rest:0});q.safe=100;
+    Object.assign(g.enemies[0],{x:0,z:5,rest:0});q.safe=100;
     const {x,z}=p;
-    assert(core.nearCover(g,p));assert(core.blocked(p,g.enemy,g));
+    assert(core.nearCover(g,p));assert(core.blocked(p,g.enemies[0],g));
     const input=[0,side,0,0,0,0,0,1];
     core.walk(g,p,input,.08);
     assert(p.lean*side>0&&p.lean*side<.46);
     core.walk(g,p,input,.16);
     assert.equal(p.x,x);assert.equal(p.z,z);assert.equal(p.steps,0);
-    assert(!core.blocked(core.eyes(g,p),g.enemy,g));wait(g,.04);assert.equal(g.enemy.target,p.id);
+    assert(!core.blocked(core.eyes(g,p),g.enemies[0],g));wait(g,.04);assert.equal(g.enemies[0].target,p.id);
     core.walk(g,p,[0,0,0,0,0,0,0,0],.21);
     assert.equal(core.eyes(g,p).lean,0);
-    assert(core.blocked(p,g.enemy,g));wait(g,.06);assert.equal(g.enemy.target,null);
+    assert(core.blocked(p,g.enemies[0],g));wait(g,.06);assert.equal(g.enemies[0].target,null);
   }
 });
 test('Leaning stops at a closed door, a wall or a partition and clears on pushing or timeout',()=>{
@@ -243,7 +248,7 @@ test('A heard flush leads the hunter around open doors and into any of the four 
   for(const open of [false,true])for(const [i,s] of core.stalls.entries()){
     const g=core.start([team[0]],()=>.32),p=g.players[0];
     Object.assign(p,{x:s.x-.68*s.side,z:s.z,yaw:s.side*Math.PI/2});
-    Object.assign(g.enemy,{x:-16,z:-43,rest:0});
+    Object.assign(g.enemies[0],{x:-16,z:-43,rest:0});
     g.stalls[i].open=open;core.act(g,p,'use');wait(g,7.65);
     assert(g.stalls[i].open);assert(g.events.some(e=>e.type==='caught'));
   }

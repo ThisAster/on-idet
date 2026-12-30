@@ -38,6 +38,7 @@ async function test(){
  assert(ready.every(v=>v.members));
  const start=await send(0,'start');
  assert.equal(start.game.players.length,5);
+ assert.equal(start.game.enemies.length,3);
  assert.equal(start.game.d,opts.d);
  console.log('5 players ready and started');
  assert.equal(start.game.intro,30);

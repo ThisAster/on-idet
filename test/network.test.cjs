@@ -43,9 +43,18 @@ async function check(){
   assert((await fallback.send('join',{code})).error);
   await Promise.all(list.slice(1).map(c=>c.send('ready',{ready:true})));
   const start=await list[0].send('start');assert.equal(start.game.players.length,5);
+  assert.equal(start.game.enemies.length,3);
   assert.equal(start.game.intro,30);
   const votes=await Promise.all(list.map(c=>c.send('sync',{round:1,inputs:[[1,'skip']]})));
   assert.equal(votes.filter(v=>!v.game.intro).length,1);
+  const jump={round:1,inputs:[[2,.02,0,0,.4,-.23,0,0],[3,'jump'],[4,'flash']]};
+  await list[0].send('sync',jump);
+  await list[0].send('sync',jump);
+  const observed=(await list[1].send('sync')).game;
+  assert.equal(observed.enemies.length,3);
+  assert.equal(observed.players[0].jumpNo,1);
+  assert.equal(observed.players[0].torch,false);
+  assert.equal(observed.players[0].pitch,-.23);
   // Exchange a real object over the same connections as movement. A resend
   // cannot leave two ground meshes or duplicate the phone.
   const transfer=[[2,.02,0,0,0,-.8,0,0],[3,'use'],[4,'drop']];

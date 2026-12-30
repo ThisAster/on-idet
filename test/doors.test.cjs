@@ -9,7 +9,7 @@ let total=0;
 for(const [i,d] of core.doors.entries())for(const dir of [-1,1]){
   const g=core.start(members),[p,q]=g.players;
   // Keep the new opening hunt away from this two-sided collision fixture.
-  Object.assign(g.enemy,{x:0,z:-36,rest:10});
+  for(const e of g.enemies)Object.assign(e,{x:0,z:-36,rest:10});
   g.open[i]=false;g.items=[];
   set(p,d,0,-dir*1.52);set(q,d,0,dir*1.68);
   assert.equal(core.prompt(g,p)?.index,i,d.label+' approach '+dir);
@@ -85,7 +85,7 @@ assert.equal(hidden.hidden,4);assert.equal(hidden.torch,false);
 roomRequest(restored,{kind:'sync',secret:guest.secret,round:1,inputs:[[4,'use']]},time+710);
 assert.equal(guestPlayer.hidden,-1);assert.equal(guestPlayer.torch,false);
 const g=core.start(members.slice(0,1));g.count=5;g.power=true;
-set(g.enemy,d,0,-1.4);set(g.players[0],d,0,2);
+set(g.enemies[0],d,0,-1.4);set(g.players[0],d,0,2);
 for(let f=0;f<80&&!g.open[i];f++)core.step(g,.025);
 assert(g.open[i]);near(core.doorAngle(g,i),0);
 for(let f=0;f<20;f++)core.step(g,.025);

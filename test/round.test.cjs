@@ -42,19 +42,19 @@ function fixture(d=1){
 
 test('intro freezes simulation, loud input, movement, stamina and power until the last vote',()=>{
   const g=fresh({intro:true,d:3},5),p=g.players[0];
-  const start={...p},m={...g.enemy};
+  const start={...p},m={...g.enemies[0]};
   core.talk(g,p,3);core.walk(g,p,[1,0,0,0,1,0],.1);core.act(g,p,'throw');
   advance(g,100);assert.equal(g.elapsed,0);assert.equal(p.voice,0);
   for(const key of ['energy','x','z','stamina'])assert.equal(p[key],start[key],key);
   assert.equal(p.inventory.length,0);
-  assert.deepEqual(g.enemy,m);assert.equal(core.prompt(g,p),null);
+  assert.deepEqual(g.enemies[0],m);assert.equal(core.prompt(g,p),null);
   for(const q of g.players.slice(1)){core.act(g,q,'skip');core.act(g,q,'skip');}
   assert(g.intro>0);core.act(g,p,'skip');assert.equal(g.intro,0);
   core.step(g,.05);assert(g.elapsed>0&&p.energy<100);
   const solo=fresh({intro:true});advance(solo,600);
   assert.equal(solo.intro,0);assert.equal(solo.elapsed,0);
   const skipped=fresh({intro:true});core.act(skipped,skipped.players[0],'skip');
-  assert.equal(skipped.intro,0);assert.deepEqual(skipped.enemy,solo.enemy);
+  assert.equal(skipped.intro,0);assert.deepEqual(skipped.enemies[0],solo.enemies[0]);
 });
 test('host options, departed voter, repeat lobby and a fresh round',()=>{
   const {room,send,host,guest}=fixture(3);
@@ -76,9 +76,13 @@ test('fresh maps distribute items and start the hunter out of sight at all four 
   const starts=new Set();
   for(let seed=1;seed<=80;seed++){
     const g=fresh({d:seed%4},seed%5+1,seed*7919);
-    starts.add(g.enemy.x+','+g.enemy.z);
-    assert(!core.overlap(g.enemy,.31));
-    for(const p of g.players)assert(core.dist(p,g.enemy)>=15&&core.blocked(p,g.enemy,g));
+    starts.add(g.enemies[0].x+','+g.enemies[0].z);
+    assert.equal(g.enemies.length,3);
+    for(const m of g.enemies){
+      assert(!core.overlap(m,.31));
+      for(const p of g.players)assert(core.dist(p,m)>=15&&core.blocked(p,m,g));
+      for(const other of g.enemies)if(other!==m)assert(core.dist(m,other)>=15);
+    }
     const fuses=g.items.filter(o=>o.kind==='fuse');
     assert.equal(fuses.length,5);
     assert.equal(new Set(fuses.map(o=>core.sites[o.site].group)).size,fuses.length);
@@ -123,13 +127,13 @@ test('equipped batteries, reserve cells, global containers and single pickup',()
   assert.equal(core.amount(one,'cell'),0);
   core.act(g,two,'cell');assert.equal(core.amount(two,'cell'),1);
   two.energy=12;two.torch=false;core.act(g,two,'cell');
-  assert.equal(two.energy,62);assert.equal(core.amount(two,'cell'),0);assert(two.torch);
+  assert.equal(two.energy,87);assert.equal(core.amount(two,'cell'),0);assert(two.torch);
   const empty=core.sites.findIndex((s,i)=>s.caseType==='drawer'&&!g.items.some(o=>o.site===i));
   use(g,one,core.sites[empty],'open',empty);assert.equal(g.events.at(-1).value,'Пусто');
 });
 test('blackout interruption, 2 second restoration, global click, fourth fuse and final power',()=>{
   const g=fresh({},2),[p,q]=g.players;
-  g.enemy.rest=100;
+  for(const e of g.enemies)e.rest=100;
   g.flickerAt=.1;advance(g,3);assert(g.flicker);
   for(let cycle=0;cycle<3;cycle++){
     g.lightsAt=g.elapsed+.01;
@@ -138,12 +142,12 @@ test('blackout interruption, 2 second restoration, global click, fourth fuse and
     const hold=frames=>{
       for(let i=0;i<frames;i++){core.walk(g,p,[0,0,p.yaw,0,0,0,1],.05);core.step(g,.05);}
     };
-    g.enemy.checkPanel=false;
+    g.enemies[0].checkPanel=false;
     hold(25);assert(p.restore>1&&g.lightsOff);
     core.walk(g,p,[0,0,p.yaw,0,0,0,0],.05);core.step(g,.05);
-    assert.equal(p.restore,0);assert.equal(g.enemy.checkPanel,false);
+    assert.equal(p.restore,0);assert.equal(g.enemies[0].checkPanel,false);
     hold(39);assert(g.lightsOff);
-    hold(2);assert(!g.lightsOff);assert(g.enemy.checkPanel);
+    hold(2);assert(!g.lightsOff);assert(g.enemies[0].checkPanel);
     assert(g.lightsAt-g.elapsed>119&&g.lightsAt-g.elapsed<=240);
   }
   const fuses=g.items.filter(o=>o.kind==='fuse');
@@ -156,7 +160,7 @@ test('blackout interruption, 2 second restoration, global click, fourth fuse and
   assert(!g.power&&core.isDark(g),'fuses alone cannot open the exit');
   const tasks=require('../scripts/mission-check.cjs')(core,g,p,(point,kind)=>use(g,p,point,kind));
   tasks.security();tasks.clues();tasks.power();
-  assert(g.power);assert(!core.isDark(g));assert(!g.enemy.checkPanel);
+  assert(g.power);assert(!core.isDark(g));assert(!g.enemies[0].checkPanel);
 });
 test('unified round can be solved from real prompts across all clue types and difficulties',()=>{
   const variants=new Set();
@@ -189,7 +193,7 @@ test('unified round can be solved from real prompts across all clue types and di
     assert.equal(p.known.length,g.d<2?4:0);
     stand(g,p,core.control,'panel');
     core.act(g,p,'pin'+(g.code==='1234'?'1235':'1234'));assert(!g.unlocked);
-    if(g.d===3)assert(g.enemy.checkPanel);
+    if(g.d===3)assert(g.enemies[0].checkPanel);
     core.act(g,p,'pin'+code.join(''));assert(g.unlocked&&!g.power);
     core.act(g,p,'pin'+g.sequence);assert(g.power);
     use(g,p,core.exit,'exit');assert.equal(g.ending,'escape');

@@ -12,7 +12,7 @@ function face(p,x=-23.5,z=-46.06){
 const advance=(g,n)=>{for(let i=0;i<n;++i)core.step(g,.05);};
 function school(){
   const g=core.start(team);
-  g.enemy.rest=100;
+  for(const e of g.enemies)e.rest=100;
   return g;
 }
 
@@ -34,7 +34,7 @@ test('Pig stays on the infirmary blanket until a nearby player actually looks at
   face(p);advance(g,3);assert(!p.pig,'brief glances are not cumulative');
   advance(g,3);assert(p.pig?.out);assert(!other.pig);
   const moment=p.pig.at;
-  assert.equal(g.enemy.noise,null);
+  assert.equal(g.enemies[0].noise,null);
   assert.equal(g.events.filter(e=>e.type==='squeak').length,0);
   assert.equal(g.count,0);assert.equal(g.photos.length,0);
   advance(g,14);assert.equal(p.pig.at,moment);
@@ -49,12 +49,12 @@ test('Toy controls respect the voice, cooldown, storage, lockers, cameras and de
   face(p);advance(g,5);const toy=p.pig;
   advance(g,129);pocket();squeeze();assert(toy.out);assert.equal(toy.count,0);
   advance(g,2);
-  Object.assign(g.enemy,{x:p.x-2,z:p.z});
+  Object.assign(g.enemies[0],{x:p.x-2,z:p.z});
   squeeze();squeeze();assert.equal(toy.count,1);
-  assert.equal(g.enemy.noise.x,p.x);assert.equal(g.enemy.noise.z,p.z);
-  g.enemy.noise=null;g.enemy.x=25;
+  assert.equal(g.enemies[0].noise.x,p.x);assert.equal(g.enemies[0].noise.z,p.z);
+  g.enemies[0].noise=null;g.enemies[0].x=25;
   advance(g,8);squeeze();assert.equal(toy.count,1);
-  advance(g,1);squeeze();assert.equal(toy.count,2);assert.equal(g.enemy.noise,null);
+  advance(g,1);squeeze();assert.equal(toy.count,2);assert.equal(g.enemies[0].noise,null);
   advance(g,10);pocket();squeeze();assert.equal(toy.count,2);
   pocket();
   for(const [key,value] of [['hidden',1],['cam',0],['hp','down'],['hp','dead'],['hp','out']]){
@@ -72,7 +72,7 @@ test('A room grants the toy separately and relays one press even after packet re
   const send=(m,kind,fields={})=>roomRequest(room,{secret:m.secret,kind,round:room.round,...fields},time);
   send(guest,'ready',{ready:true});send(host,'start');
   const g=room.game,[a,b]=g.players;
-  g.enemy.rest=100;face(a);
+  for(const e of g.enemies)e.rest=100;face(a);
   advance(g,10);assert(!a.pig);
   for(const p of g.players)core.act(g,p,'skip');
   advance(g,138);assert(a.pig);assert(!b.pig);
@@ -95,6 +95,6 @@ test('Inspecting the toy again turns it without restarting the discovery voice o
   advance(g,135);core.act(g,p,'inspect');const at=toy.inspectAt;
   assert.equal(at,g.elapsed);
   advance(g,8);core.act(g,p,'inspect');assert.equal(toy.inspectAt,at);assert.equal(toy.at,first);
-  assert.equal(g.enemy.noise,null);assert.equal(toy.count,0);
+  assert.equal(g.enemies[0].noise,null);assert.equal(toy.count,0);
   core.act(g,p,'pocket');assert.equal(toy.inspectAt,undefined);core.act(g,p,'inspect');assert(!toy.out);
 });

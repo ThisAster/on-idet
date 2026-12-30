@@ -3,7 +3,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const core=require('../src/core.js')();
 const team=Array.from({length:5},(_,i)=>({id:i+1,name:'P'+(i+1),color:i}));
-const start=(d=1,n=1)=>core.start(team.slice(0,n),()=>.36,{d});
+function start(d=1,n=1){
+  const g=core.start(team.slice(0,n),()=>.36,{d});
+  // Measure one pursuit in isolation. Simultaneous pursuits have their own tests.
+  for(const other of g.enemies.slice(1))other.rest=1000;
+  return g;
+}
 const close=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' != '+y);
 const ticks=(g,n)=>{for(let i=0;i<n;i++)core.step(g,.05);};
 const powerDoor=core.doors.findIndex(d=>d.label==='Щитовая');
@@ -12,7 +17,7 @@ const powerDoor=core.doors.findIndex(d=>d.label==='Щитовая');
 // at the school entrance, when needed, keeps captures non-terminal.
 function corridor(d,n=1){
   const g=start(d,n);
-  Object.assign(g.enemy,{x:-18,z:8,nextTactic:Infinity});
+  Object.assign(g.enemies[0],{x:-18,z:8,nextTactic:Infinity});
   Object.assign(g.players[0],{x:-10,z:8,yaw:-Math.PI/2});
   return g;
 }
@@ -22,7 +27,7 @@ function run(g){
 }
 test('patrol, pursuit, sprint and final chase are measured in metres per second',()=>{
   for(let d=0;d<4;d++){
-    const g=corridor(d),p=g.players[0],m=g.enemy;
+    const g=corridor(d),p=g.players[0],m=g.enemies[0];
     for(let i=0;i<=5;i++){
       g.count=i;
       close(core.speed(g,false),[1.3,1.55,1.85,2.1][d]);
@@ -39,7 +44,7 @@ test('patrol, pursuit, sprint and final chase are measured in metres per second'
 });
 test('charge, light cutoff, first pursuit at zero fuses and bleedout by difficulty',()=>{
   for(let d=0;d<4;d++){
-    const g=corridor(d,2),p=g.players[0],friend=g.players[1],m=g.enemy;
+    const g=corridor(d,2),p=g.players[0],friend=g.players[1],m=g.enemies[0];
     const [min,max]=[[240,360],[120,240],[90,120],[60,90]][d];
     assert(g.lightsAt>=min&&g.lightsAt<=max);
     const charge=[240,180,120,90][d],save=[45,32,25,20][d];
@@ -59,7 +64,7 @@ test('charge, light cutoff, first pursuit at zero fuses and bleedout by difficul
 });
 test('rush has a warning, duration, cooldown and line of sight requirement',()=>{
   for(let d=0;d<4;d++){
-    const g=corridor(d),m=g.enemy;
+    const g=corridor(d),m=g.enemies[0];
     g.count=5;m.dashAt=0;run(g);
     if(d<2){
       for(let i=0;i<70;i++)run(g);
@@ -76,20 +81,20 @@ test('rush has a warning, duration, cooldown and line of sight requirement',()=>
     assert.equal(g.events.filter(e=>e.type==='rush').length,1);
     for(const duringRush of [false,true]){
       const h=corridor(d);
-      h.enemy.dashAt=0;run(h);
+      h.enemies[0].dashAt=0;run(h);
       if(duringRush)for(let i=0;i<20;i++)run(h);
-      assert(duringRush?h.enemy.dash:h.enemy.warning);
+      assert(duringRush?h.enemies[0].dash:h.enemies[0].warning);
       Object.assign(h.players[0],{x:-26,z:14});
-      assert(core.blocked(h.players[0],h.enemy,h));
+      assert(core.blocked(h.players[0],h.enemies[0],h));
       ticks(h,1);
-      assert.equal(h.enemy.dash,0);assert.equal(h.enemy.warning,0);
-      close(h.enemy.dashAt,h.elapsed+cooldown);
+      assert.equal(h.enemies[0].dash,0);assert.equal(h.enemies[0].warning,0);
+      close(h.enemies[0].dashAt,h.elapsed+cooldown);
     }
   }
 });
 test('voice at ten metres in a corridor and behind a closed door at zero fuses',()=>{
   for(const behindDoor of [false,true])for(const level of [0,1,2,3]){
-    const g=corridor(1),p=g.players[0],m=g.enemy;
+    const g=corridor(1),p=g.players[0],m=g.enemies[0];
     Object.assign(p,{x:-8,torch:false,crouch:true});
     if(behindDoor){
       Object.assign(p,{x:-26,z:15.5});Object.assign(m,{x:-26,z:5.5});
@@ -109,14 +114,14 @@ test('voice at ten metres in a corridor and behind a closed door at zero fuses',
 });
 test('speech range scales by difficulty, expires and excludes spectators',()=>{
   for(let d=0;d<4;d++)for(const level of [1,2,3])for(const delta of [-.1,.1]){
-    const g=corridor(d,2),p=g.players[0],m=g.enemy;
+    const g=corridor(d,2),p=g.players[0],m=g.enemies[0];
     p.hp='down';p.bleed=45;p.x=m.x+[0,4,12,24][level]*[.75,1,1.25,1.5][d]+delta;
     assert(!core.blocked(p,m,g));
     core.talk(g,p,level);ticks(g,1);
     assert.equal(!!m.noise,delta<0);
   }
   for(const hp of ['up','down','out','dead']){
-    const g=corridor(1,2),p=g.players[0],m=g.enemy;
+    const g=corridor(1,2),p=g.players[0],m=g.enemies[0];
     Object.assign(p,{hp,bleed:25,crouch:true,torch:false});
     const audible=hp==='up'||hp==='down';
     core.talk(g,p,3);ticks(g,1);
@@ -127,7 +132,7 @@ test('speech range scales by difficulty, expires and excludes spectators',()=>{
   }
 });
 test('the loudest audible speaker attracts the hunter until another player is seen',()=>{
-  const g=corridor(1,3),[a,b,c]=g.players,m=g.enemy;
+  const g=corridor(1,3),[a,b,c]=g.players,m=g.enemies[0];
   for(const [p,x] of [[a,-10],[b,-5],[c,-25]])Object.assign(p,{x,z:8,crouch:true,torch:false});
   core.talk(g,a,2);core.talk(g,b,3);ticks(g,1);
   close(m.goal.x,b.x);assert.equal(m.target,null);
@@ -138,7 +143,7 @@ test('the loudest audible speaker attracts the hunter until another player is se
   c.torch=false;ticks(g,1);assert.deepEqual(m.goal,core.breaker);
 });
 function hide(g,seen){
-  const index=4,b=core.lockers[index],p=g.players[0],m=g.enemy;
+  const index=4,b=core.lockers[index],p=g.players[0],m=g.enemies[0];
   Object.assign(p,{x:b.x,z:b.z+1.04,yaw:0});
   Object.assign(m,{x:b.x,z:seen?b.z+3.04:8,nextTactic:Infinity});
   assert.equal(core.blocked(p,m,g),!seen);
@@ -161,7 +166,7 @@ test('hiding cuts the beam and a live flash, with no drain or automatic restart 
 });
 test('locker inspection catches an observed entrant or a repeat speaker, never silence alone',()=>{
   for(const count of [0,3])for(const mode of ['seen','silence','quiet','repeat','empty']){
-    const g=start(1,2),[p]=g.players,m=g.enemy;
+    const g=start(1,2),[p]=g.players,m=g.enemies[0];
     g.count=count;hide(g,mode==='seen'||mode==='empty');
     if(mode==='empty'){
       core.act(g,p,'use');
@@ -187,7 +192,7 @@ test('locker inspection catches an observed entrant or a repeat speaker, never s
 });
 test('a rescue requires an open path, and other victims keep their own timers',()=>{
   const g=start(1,5),[a,b,c,rescuer]=g.players;
-  g.enemy.rest=100;
+  for(const e of g.enemies)e.rest=100;
   Object.assign(a,{x:-26,z:10.91,hp:'down',bleed:9});
   Object.assign(b,{hp:'down',bleed:32});
   Object.assign(c,{hp:'down',bleed:.9});
@@ -203,7 +208,7 @@ test('a rescue requires an open path, and other victims keep their own timers',(
   assert.equal(g.events.filter(e=>e.type==='death').length,1);
 });
 test('a flashlight disperses a double and a pulse cannot be chained by the team',()=>{
-  const g=corridor(3,2),[p,q]=g.players,m=g.enemy;
+  const g=corridor(3,2),[p,q]=g.players,m=g.enemies[0];
   p.yaw=Math.PI/2;
   Object.assign(q,{x:p.x,z:p.z,yaw:p.yaw});
   g.ghost={x:-14,z:8,ttl:3};
@@ -223,10 +228,10 @@ test('a flashlight disperses a double and a pulse cannot be chained by the team'
 });
 test('the guard monitor can direct a broadcast to either wing',()=>{
   const g=start(),p=g.players[0];
-  core.act(g,p,'east');assert(!g.enemy.noise);
+  core.act(g,p,'east');assert(!g.enemies[0].noise);
   p.cam=0;
-  core.act(g,p,'east');assert.equal(core.zone(g.enemy.noise),'Библиотека');
-  core.act(g,p,'west');assert.equal(core.zone(g.enemy.noise),'Библиотека');
+  core.act(g,p,'east');assert.equal(core.zone(g.enemies[0].noise),'Библиотека');
+  core.act(g,p,'west');assert.equal(core.zone(g.enemies[0].noise),'Библиотека');
   g.elapsed+=8;
-  core.act(g,p,'west');assert.equal(core.zone(g.enemy.noise),'Спортзал');
+  core.act(g,p,'west');assert.equal(core.zone(g.enemies[0].noise),'Спортзал');
 });

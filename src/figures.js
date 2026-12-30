@@ -168,6 +168,20 @@ return {person,jacket,legs,arms,hands,ground,lampLight,extraPockets};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();
+// Share geometry, textures and room lights. Each face has its own expression.
+const hunters=Array.from({length:core.enemyCount},(_,i)=>{
+  const normal=i?faces[0].clone():faces[0];
+  const signal=i?faces[1].clone():faces[1];
+  const shadow=i?floatingShadow.clone():floatingShadow;
+  const smile=i?{value:0}:expression.smile;
+  if(i){
+    scene.add(normal,signal,shadow);
+    normal.children.find(child=>child.isMesh).material=new T.ShaderMaterial({
+      vertexShader:vertex,fragmentShader:fragment,uniforms:{...expression,smile}
+    });
+  }
+  return {normal,signal,shadow,smile};
+});
 const phantom=faces[1].clone();
 const flashFace=faces[1].clone();
 scene.add(phantom,flashFace);

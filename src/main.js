@@ -105,7 +105,7 @@ function renderActors(g,p,viewer,dt,t){
     const knocked=q.hp==='down';
     person.visible=ground.visible=true;
     const blend=1-Math.exp(-dt*17);
-    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+Math.sin(q.jump*5.93)*.49,person.position.z+(q.z-person.position.z)*blend);
+    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+core.jumpHeight(q.jump),person.position.z+(q.z-person.position.z)*blend);
     person.rotation.set(knocked?1.39:-.25*wobble,q.yaw,.33*tilt,'YXZ');
     const lean=core.eyes(g,q).lean;
     jacket.rotation.z=-lean*.98;
@@ -113,8 +113,8 @@ function renderActors(g,p,viewer,dt,t){
     lampLight.position.x=-.31+lean;
     ground.position.set(q.x,core.floorY(q)+.006,q.z);
     person.scale.y=q.crouch?.79:1.04;
-    lampLight.visible=q.torch&&!knocked;
-    const gait=q.moving>0?Math.sin(q.steps*2.52)*.64:0;
+    lampLight.visible=(q.torch||q.pulseUntil>g.elapsed)&&!knocked&&q.cam<0;
+    const gait=q.jump>0?.27:q.moving>0?Math.sin(q.steps*2.52)*.64:0;
     for(let i=0;i<2;i++){
       legs[i].rotation.x=(i===0?1:-1)*(gait+.72*wobble);
       arms[i].rotation.z=(i===0?-1:1)*(.235+1.41*wobble);
@@ -124,19 +124,32 @@ function renderActors(g,p,viewer,dt,t){
     avatars[q.color].extraPockets.visible=core.hasSatchel(g,q);
     inventoryView.carry(avatars[q.color],q);
   }
-  const m=g.enemy;
-  for(const f of faces)f.visible=false;
-  const grin=m.smile??(m.mode===2?1:0);
-  expression.smile.value=grin;
-  const face=faces[surveillance?1:0];
-  face.visible=true;
   const cam=camera.position;
-  if(dist(face.position,m)>2)face.position.set(m.x,1.645,m.z);
-  const blend=1-Math.exp(-dt*23);
-  face.position.set(face.position.x+(m.x-face.position.x)*blend,core.floorY(m)+(m.inspect?.wait?1.54:1.645)+Math.sin(t*1.89)*.092,face.position.z+(m.z-face.position.z)*blend);
-  face.lookAt(cam);
-  face.rotateZ((m.warning?.37:m.inspect?.wait?-.29:.047*Math.sin(t*1.54)));
-  floatingShadow.position.set(m.x,core.floorY(m)+.009,m.z);
+  for(const [i,{normal,signal,shadow,smile}] of hunters.entries()){
+    const m=g.enemies[i],phase=t+i*1.94;
+    normal.visible=!!m&&!surveillance;
+    signal.visible=!!m&&surveillance;
+    shadow.visible=!!m;
+    if(!m)continue;
+    smile.value=m.smile??(m.mode===2?1:0);
+    const face=surveillance?signal:normal;
+    const blend=dist(face.position,m)>2?1:1-Math.exp(-dt*23);
+    const pos=face.position;
+    pos.x+=(m.x-pos.x)*blend;pos.z+=(m.z-pos.z)*blend;
+    if(core.overlap(pos,.26)){pos.x=m.x;pos.z=m.z;}
+    // The face is wider than its collision centre. Float above the seat
+    // backs in the aisles and ease back down in open space.
+    let lift=0;
+    if(pos.z< -38&&Math.abs(pos.x)<10)for(const row of core.seats){
+      const clearance=Math.max(Math.abs(pos.x-row.x)-row.w/2,Math.abs(pos.z-row.z)-row.d/2);
+      lift=Math.max(lift,clamp((1.28-clearance)*2,0,1));
+    }
+    face.scale.setScalar(1-.15*lift);
+    pos.y=core.floorY(m)+(m.inspect?.wait?1.54:1.645)+.59*lift+Math.sin(phase*1.89)*.092;
+    face.lookAt(cam);
+    face.rotateZ(m.warning?.37:m.inspect?.wait?-.29:.047*Math.sin(phase*1.54));
+    shadow.position.set(pos.x,core.floorY(m)+.009,pos.z);
+  }
   phantom.visible=!!g.ghost;
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);
@@ -274,6 +287,7 @@ function lookBy(horizontal,vertical){
   }
 }
 function renderRound(g,dt,t){
+  if(network)updateJumps(network,g,performance.now());
   const p=myself();
   const active=playing();
   const viewer=viewTarget(g,p);
@@ -290,7 +304,7 @@ function renderRound(g,dt,t){
       if(!network)core.step(g,seconds);
     }
     haunt(g,p);
-    mixAudio(g,p,dist(p,g.enemy));
+    mixAudio(g,p);
   }
   handleEvents(g);
   const surveillance=viewer.cam>=0;
@@ -312,17 +326,17 @@ function renderRound(g,dt,t){
     camera.rotation.set(eye.pitch,eye.yaw,0,'YXZ');
     bob=0;
   }else{
-    bob+=((viewer.moving>0?1:0)-bob)*Math.min(1,dt*14);
+    bob+=((viewer.moving>0&&!viewer.jump?1:0)-bob)*Math.min(1,dt*14);
     walking=viewer.steps*2.41;
     const height=core.floorY(viewer)+(viewer.crouch?1.05:1.595);
     const wobble=core.stumble(viewer,g.elapsed);
     const eye=core.eyes(g,viewer);
-    camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+.52*Math.sin(viewer.jump*5.93),eye.z);
+    camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+core.jumpHeight(viewer.jump),eye.z);
     camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
   }
   const showTorch=viewer.torch&&!surveillance&&!hiding&&viewer.hp==='up';
   const weak=options.flicker&&viewer.energy<15&&Math.sin(g.elapsed*2.15)>.87&&Math.sin(g.elapsed*17)>0;
-  light.value=viewer.pulseUntil>g.elapsed?3.5:showTorch?(weak?.19:1):0;
+  light.value=core.handsFree(viewer)&&viewer.pulseUntil>g.elapsed?3.5:showTorch?(weak?.19:1):0;
   lamp.visible=!surveillance&&!hiding;
   beamGlow.visible=lens.visible=showTorch;
   const aspect=clamp(camera.aspect,.5,1.3);
@@ -331,21 +345,23 @@ function renderRound(g,dt,t){
   lamp.rotation.y=.215;
   environment(g,t,dt);
   renderActors(g,p,viewer,dt,t);
+  teamLight.update(g,viewer,dt,options.flicker);
   pigToy.render(g,p,viewer,t,dt,active);
   inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null,g);
   if(active&&!g.end)hud(g,p);
 }
 
 const background=core.start([]);
-background.enemy={x:-25.6,z:-16.79,mode:2};
+const titleFace={x:-25.6,z:-16.79,mode:2};
+background.enemies=[titleFace];
 background.items.forEach(o=>o.taken=true);
 function menuScene(t,dt){
   lockerLens(-1);
   camera.position.set(-17.8+.23*Math.sin(t*.23),1.49,-16);
   camera.rotation.set(-.067+.012*Math.sin(.53*t),PI/2+.18+.042*Math.cos(t*.17),0,'YXZ');
-  background.enemy.x=-23.63+.84*Math.sin(.36*t);
-  background.enemy.mode=Math.sin(t*.45)>.76?2:0;
-  background.enemy.z=-16.92-.07*Math.sin(t);
+  titleFace.x=-23.63+.84*Math.sin(.36*t);
+  titleFace.mode=Math.sin(t*.45)>.76?2:0;
+  titleFace.z=-16.92-.07*Math.sin(t);
   light.value=.58;lamp.visible=false;flashFace.visible=false;
   environment(background,t,dt);
   renderActors(background,null,null,dt,t);
@@ -400,6 +416,7 @@ function cinematicFrame(g,dt){
 
 let last=performance.now(),stamp=last,frames=0;
 function frame(now) {
+  teamLight.count.value=0;
   const dt=clamp((now-last)/1000,0,.2);last=now;total+=dt;
   if(!gameState||!cinematicFrame(gameState,dt)){
     if(gameState)renderRound(gameState,dt,total);else menuScene(total,dt);

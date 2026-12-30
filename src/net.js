@@ -19,9 +19,47 @@ function connect(kind){
   status('Подключение…');
   poll(network);
 }
+// Draw a jump on a local clock, including while a packet is in flight.
+// The server increments jumpNo only for accepted jumps. An acknowledgement
+// must never rewind a jump already shown on this client.
+function syncJumps(net,g,now){
+  const tracks=net.jumps??=new Map();
+  for(const p of g.players){
+    if(!core.handsFree(p)||g.intro||g.end){tracks.delete(p.id);continue;}
+    const track=tracks.get(p.id);
+    if(track?.pending){
+      if(p.ack<track.pending)continue;
+      // On a very quick repeat the previous jump can still be active on
+      // the server. Finish the prediction once, without replaying either.
+      track.pending=0;track.number=p.jumpNo;
+      continue;
+    }
+    if(track?.number===p.jumpNo)continue;
+    // A whole remote jump may fit between two HTTP polls.
+    const missed=track&&p.jumpNo>track.number&&now-net.jumpPacket<1000;
+    tracks.set(p.id,{number:p.jumpNo,start:p.jump>0||missed?now:-Infinity});
+  }
+  net.jumpPacket=now;
+  updateJumps(net,g,now);
+}
+function updateJumps(net,g,now){
+  for(const p of g.players){
+    const track=net.jumps?.get(p.id);
+    if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
+  }
+}
 function command(key){
   if(!playing())return;
-  if(network)queue.push([++inputNumber,key]);
+  if(network){
+    if(key==='jump'){
+      const p=myself(),now=performance.now();
+      updateJumps(network,gameState,now);
+      if(!core.handsFree(p)||p.jump>0||network.jumps?.get(p.id)?.pending)return;
+      (network.jumps??=new Map()).set(p.id,{start:now,number:p.jumpNo+1,pending:inputNumber+1});
+      p.jump=core.jumpDuration;p.lean=0;
+    }
+    queue.push([++inputNumber,key]);
+  }
   else core.act(gameState,myself(),key);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
@@ -53,10 +91,13 @@ function applyReply(net,response){
     gameState=null;net.sent=0;lobby();return;
   }
   if(!gameState||roundChanged){
+    net.jumps=new Map();
+    syncJumps(net,response.game,net.last);
     enter(response.game);
     return;
   }
   gameState=response.game;
+  syncJumps(net,gameState,net.last);
   const p=myself();
   queue=queue.filter(q=>q[0]>p.ack);
   if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);

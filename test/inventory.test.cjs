@@ -7,7 +7,7 @@ const team=[{id:1,name:'Ася',color:1},{id:2,name:'Боря',color:2}];
 
 function start(settings={}){
   const g=core.start(team,()=>.32,{locks:true,...settings});
-  Object.assign(g.enemy,{rest:1000,x:30,z:4});
+  for(const e of g.enemies)Object.assign(e,{rest:1000,x:30,z:4});
   return g;
 }
 function wait(g,t=.55){
@@ -52,7 +52,7 @@ test('Two spare packs per player, both from a container and from the floor',()=>
   assert.equal(core.amount(b,'cell'),0);
   use(g,a,cell,'pickup');
   assert.equal(g.drops.length,1);assert.equal(core.amount(a,'cell'),2);
-  a.energy=3;core.act(g,a,'cell');assert.equal(a.energy,53);
+  a.energy=3;core.act(g,a,'cell');assert.equal(a.energy,78);
   use(g,a,cell,'pickup');
   assert.equal(core.amount(a,'cell'),2);assert.equal(g.drops.length,0);
   core.act(g,a,'slot5');core.act(g,a,'drop');
@@ -88,22 +88,22 @@ test('Only the first unlock drops a lock, and Ravil investigates its landing sit
   use(g,p,core.guardKey,'key');
   assert.deepEqual(core.path({x:-13.5,z:8},core.terminal,g),[]);
   Object.assign(p,{x:-13.5,z:8.5,yaw:Math.PI,safe:20});
-  Object.assign(g.enemy,{x:5,z:8,rest:0,noise:null});
+  Object.assign(g.enemies[0],{x:5,z:8,rest:0,noise:null});
   core.act(g,p,'slot3');core.act(g,p,'use');
   assert(g.open[idx]);assert(core.path(p,core.terminal,g).length);
-  assert(!g.enemy.noise,'the door is too quiet at this distance');
+  assert(!g.enemies[0].noise,'the door is too quiet at this distance');
   const landed=g.falls[core.guardGate];
   const duration=core.fallTime(core.guardGate,landed);
   wait(g,duration-.002);
-  assert(!g.enemy.noise);assert(!g.events.find(e=>e.type==='lockImpact'));
+  assert(!g.enemies[0].noise);assert(!g.events.find(e=>e.type==='lockImpact'));
   wait(g,.004);
-  assert.equal(g.enemy.noise.x,landed.x);assert.equal(g.enemy.noise.z,landed.z);
-  assert.deepEqual(g.enemy.goal,{x:landed.x,z:landed.z});
-  const d=core.dist(g.enemy,landed);
-  wait(g,.75);assert(core.dist(g.enemy,landed)<d);
-  for(let n=0;n<300&&g.enemy.noise;n++)core.step(g,.05);
-  assert(core.dist(g.enemy,landed)<1,'he reaches the sound from beyond ordinary door range');
-  Object.assign(g.enemy,{x:26,z:0,rest:100});
+  assert.equal(g.enemies[0].noise.x,landed.x);assert.equal(g.enemies[0].noise.z,landed.z);
+  assert.deepEqual(g.enemies[0].goal,{x:landed.x,z:landed.z});
+  const d=core.dist(g.enemies[0],landed);
+  wait(g,.75);assert(core.dist(g.enemies[0],landed)<d);
+  for(let n=0;n<300&&g.enemies[0].noise;n++)core.step(g,.05);
+  assert(core.dist(g.enemies[0],landed)<1,'he reaches the sound from beyond ordinary door range');
+  Object.assign(g.enemies[0],{x:26,z:0,rest:100});
   core.act(g,p,'slot0');core.act(g,p,'use');assert(!g.open[idx]);
   wait(g,.7);core.act(g,p,'use');assert(g.open[idx]);
   wait(g,1);assert.equal(g.events.filter(e=>e.type==='lockImpact').length,1);
@@ -176,7 +176,7 @@ test('Server retries cannot duplicate a dropped tool, a pickup or a lock impact'
   send(b,[],'ready');send(a,[],'start');
   send(a,[[1,'skip']]);send(b,[[1,'skip']]);
   const g=room.game,[p,q]=g.players;
-  g.enemy.rest=99;
+  for(const e of g.enemies)e.rest=99;
   face(g,p,core.lockTools[0],'tool');send(a,[[2,'use'],[3,'slot1']]);
   assert.equal(send(b).game.players[0].equipped,'director');
   Object.assign(p,{x:0,z:14,yaw:0,pitch:-.9});

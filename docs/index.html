@@ -398,7 +398,10 @@ function schoolCore() {
     }
   }
   prop('basin',-16,-49.33,2.9,.86);
-  for(const x of [-4.6,4.6])for(const z of [-42.8,-41.3,-39.8])prop('seats',x,z,6.45,.76);
+  // A 74 cm aisle leaves just 12 cm of clearance for the centre of an actor.
+  // Align both aisle centres with the navigation grid, shared by both seat banks.
+  const seats=[];
+  for(const x of [-4.6,4.6])for(const z of [-43,-41.5,-40])seats.push(prop('seats',x,z,6.45,.76));
   prop('costumes',-5.7,-46.58,4.1,.78,true);
   prop('costumes',5.7,-46.58,4.1,.78,true);
   prop('radio',16.5,-47.98,4.4,1.17);
@@ -532,7 +535,7 @@ function schoolCore() {
     emit(g,'unlatch',gate,null,i);
     if(!gate.label)attract(g,gate,12);
     panelCache.delete(g);
-    g.enemy.repath=0;
+    for(const m of g.enemies)m.repath=0;
   }
   // Both leaves swing away from the opener. Keep the start time on the room
   // clock so every client and the simulation use the same hinge angle.
@@ -562,17 +565,17 @@ function schoolCore() {
     const state=g.stalls[i],s=stalls[i];
     if(g.elapsed-state.at<.35)return;
     // Leave room for the returning door. Always allow the AI to open it.
-    if(state.open&&[...g.players,g.enemy].some(q=>
+    if(state.open&&[...g.players,...g.enemies].some(q=>
       (!q.hp||q.hp==='up')&&Math.abs(q.z-s.z)<.88&&Math.abs(q.x-s.x)<.36)){
       emit(g,'info',actor,actor.id,'Отойди от порога');return;
     }
-    if(!state.open&&actor!==g.enemy&&[...g.players,g.enemy].some(q=>
+    if(!state.open&&!g.enemies.includes(actor)&&[...g.players,...g.enemies].some(q=>
       (!q.hp||q.hp==='up')&&Math.abs(q.z-s.z-leaf/2)<.35&&Math.abs(q.x-s.x-s.side*leaf/2)<leaf/2+.35)){
       emit(g,'info',actor,actor.id,'Оставь место у петель');return;
     }
     state.open=!state.open;state.at=g.elapsed;panelCache.delete(g);
     emit(g,'stall',s,null,state.open);
-    if(actor!==g.enemy)distract(g,s,13);
+    if(!g.enemies.includes(actor))distract(g,s,13);
   }
   function inFrame(d,u,v,width,depth){
     return d.vertical?shape(d.x+v,d.z-u,depth,width):shape(d.x+u,d.z+v,width,depth);
@@ -617,20 +620,20 @@ function schoolCore() {
     if(previous&&g.elapsed-previous.start<swingDuration)return false;
     const normal=q=>d.vertical?q.x-d.x:q.z-d.z;
     let dir=closing?(previous?.dir||d.dir):(normal(actor)>0?-1:1);
-    const occupied=sign=>[...g.players,g.enemy].some(q=>{
+    const occupied=sign=>[...g.players,...g.enemies].some(q=>{
       if(q.hp==='dead'||q.hp==='out'||q.hidden>=0)return false;
       const u=Math.abs(d.vertical?q.z-d.z:q.x-d.x),v=normal(q)*sign;
       return v>(closing?-.44:-.39)&&u<d.hinge+.39&&Math.hypot(d.hinge-u,v)<d.leaf+.39;
     });
     if(!closing&&occupied(dir)&&!occupied(-dir))dir=-dir;
-    if(actor!==g.enemy&&occupied(dir)){
+    if(!g.enemies.includes(actor)&&occupied(dir)){
       emit(g,'info',actor,actor.id,'Освободи место для створок');return false;
     }
     (g.swings??={})[i]={dir,start:g.elapsed};
     g.open[i]=!closing;
     panelCache.delete(g);
     emit(g,'door',d,actor.id??null,i);
-    if(actor!==g.enemy)attract(g,d,14);
+    if(!g.enemies.includes(actor))attract(g,d,14);
     return true;
   }
   const steamCloud=shape(26,-26,3.8,1.8);
@@ -667,7 +670,7 @@ function schoolCore() {
     }
     return best;
   }
-  function path(a,b,g) {
+  function path(a,b,g,precise=false) {
     const start=nearest(a),finish=nearest(b);
     const obstacles=g?navigation.concat(barriers.filter((_,i)=>locked(g,i))):navigation;
     prev.fill(-1);
@@ -688,11 +691,17 @@ function schoolCore() {
     const pts=[];
     for(let n=finish;n!==start;n=prev[n])pts.push(cell(n));
     pts.reverse();
+    // When recovering from an obstructed corner, rejoin the path at the
+    // centre of a reachable cell instead of cutting across the first turn.
+    const anchor=cell(start);
+    if(precise&&dist(a,anchor)>.045&&!obstacles.some(o=>hit(a,anchor,o,.27)))pts.unshift(anchor);
     const out=[];
     let from=a;
     for(let i=0;i<pts.length;){
       let j=pts.length-1;
       while(j>i&&obstacles.some(o=>hit(from,pts[j],o,.31)))j--;
+      if(i===0&&j===0&&dist(from,anchor)>.045&&obstacles.some(o=>hit(from,pts[j],o,.27))&&
+        !obstacles.some(o=>hit(from,anchor,o,.27)))out.push(anchor);
       from=pts[j];out.push(from);i=j+1;
     }
     return out;
@@ -741,7 +750,14 @@ function schoolCore() {
   for(const rack of props.filter(o=>o.type==='coats'))site(rack.x,rack.front,1.04,3,'pocket',Math.PI);
   for(const x of [22.47,29.3])for(const z of [12.5,16.28])site(x+(x<25?1.64:-1.64),z,0,3);
   site(-5,-49,0,4);site(4,-49,0,4,'tray');site(18,-43,0,4,'drawer');site(-17,30,0,4);site(21,30,0,4,'tray');
+  const enemyCount=3,cellBoost=75;
+  const jumpDuration=.53;
+  const jumpHeight=remaining=>{
+    const f=clamp(remaining/jumpDuration,0,1);
+    return 4*.52*f*(1-f);
+  };
   const spawn=[[-16,0],[9,.3],[23,.5],[8,-9.6],[-21.5,-12],[-7,-9.6],[-30,-14],[30,-15],[0,-16]];
+  const otherSpawns=[[0,-36],[26,-36],[-26,-36],[-10,-48],[10,-48],[-30,8],[30,8]];
   const route=[[-30,-16],[-30,8],[0,8],[30,8],[30,-16],[26,-36],[10,-36],[10,-48],[-10,-48],[-10,-36],[-26,-36],[-26,-16],[0,-16],[0,1],[12,.5],[28,.5],[30,-16]];
   function stage(g){
     // Dropping and reclaiming a fuse must never undo a wave or restart a blackout.
@@ -752,7 +768,7 @@ function schoolCore() {
   }
   function newPlayer(id,name,color){
     return {id,name,color,x:(color-2)*.82,z:15.15,yaw:0,pitch:-.09,stamina:100,energy:100,
-      torch:true,hidden:-1,cam:-1,hp:'up',bleed:0,safe:0,run:false,crouch:false,jump:0,
+      torch:true,hidden:-1,cam:-1,hp:'up',bleed:0,safe:0,run:false,crouch:false,jump:0,jumpNo:0,
       moving:0,lean:0,inventory:[],equipped:null,
       tired:false,steps:0,found:0,saves:0,read:[],last:0,ack:0,
       known:[],held:0,restore:0,voice:0,voiceUntil:0,skip:false};
@@ -793,35 +809,52 @@ function schoolCore() {
       d,needed:groups.length,intro:settings.intro?30:0,photos:[],secret:false,lightsOff:false,lightsAt:blackoutDelay(d,rng),
       flickerAt:6+rng()*6,oddAt:18+rng()*16,hasKey:false,clues,found:[],unlocked:false,
       code:codeSlots.map(()=>Math.floor(rng()*10)).join(''),sequence:shuffle(['1','2','3']).join(''),sequenceRead:false,
-      enemy:{route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
-        rest:0,home:Math.floor(rng()*route.length),mode:0,smile:0,noise:null,inspect:null,warning:0,dash:0,dashAt:3,
-        nextTactic:4,quiet:0}};
+      enemies:[]};
+    const home=Math.floor(rng()*route.length);
     if(g.players.length===1)g.players[0].x=0;
     if(settings.locks===true){
       g.locks={tools:lockTools.map(()=>false),open:lockGates.map(()=>false)};
       for(const i of lockDoors)g.open[i]=false;
     }
-    const [x,z]=select(spawn.filter(([x,z])=>!overlap({x,z},.32)&&
-      (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g))));
-    Object.assign(g.enemy,{x,z});
+    const legal=([x,z])=>!overlap({x,z},.32)&&!doorPanels(g).some(o=>inside({x,z},o,.32))&&
+      (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&
+      g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g));
+    const first=select(spawn.filter(legal));
     g.satchel={...select(satchelSpots),owner:null};
+    const available=spawn.concat(otherSpawns).filter(legal);
+    for(let i=0;i<enemyCount;i++){
+      const [x,z]=i===0?first:select(available.filter(([x,z])=>g.enemies.every(m=>dist(m,{x,z})>=15)));
+      g.enemies.push({x,z,route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
+        rest:0,home:(home+Math.floor(i*route.length/enemyCount))%route.length,mode:0,smile:0,noise:null,inspect:null,
+        warning:0,dash:0,dashAt:3,nextTactic:4,quiet:0});
+    }
     return g;
   }
   function emit(g,type,at,id,value){
     g.events.push({s:++g.seq,type,x:at.x,z:at.z,id,value});
     if(g.events.length>20)g.events.shift();
   }
-  function attract(g,point,range,memory=7) {
-    const m=g.enemy;
-    if(dist(m,point)<range)m.noise={x:point.x,z:point.z,until:g.elapsed+memory};
+  function hear(g,m,point,memory){
+    m.noise={x:point.x,z:point.z,until:g.elapsed+memory};
   }
-  function pursuing(g){
-    const m=g.enemy;
-    return g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  function attract(g,point,range,lock=false){
+    for(const m of g.enemies){
+      const d=dist(m,point);
+      if(d<range)hear(g,m,point,lock?Math.max(7,3+1.25*d/levels[g.d].patrol):7);
+    }
   }
-  function distract(g,point,range){
-    if(pursuing(g))return;
-    attract(g,point,range*levels[g.d].hearing,Math.max(7,2+dist(g.enemy,point)/levels[g.d].patrol));
+  const pursuing=(g,m)=>g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  // A throw can outlast a chase. Remember which hunters were already in pursuit
+  // at launch, without suppressing the noise for the others.
+  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(g,m)?bits|(1<<i):bits,0);
+  function distract(g,point,range,ignore=0,muffle=false){
+    const d=levels[g.d];
+    g.enemies.forEach((m,i)=>{
+      if((ignore&(1<<i))||pursuing(g,m))return;
+      const distance=dist(m,point);
+      if(distance<range*d.hearing*(muffle&&blocked(m,point,g)?.5:1))
+        hear(g,m,point,Math.max(7,2+distance/d.patrol));
+    });
   }
   function talk(g,p,volume){
     p.voice=g.intro||g.end||!['up','down'].includes(p.hp)?0:[1,2,3].includes(volume)?volume:0;
@@ -831,8 +864,7 @@ function schoolCore() {
     const b=lockers[index];
     return {x:b.x,z:b.z+b.front*.94};
   }
-  function listen(g){
-    const m=g.enemy;
+  function listen(g,m){
     let loudest=0,source=null,at;
     for(const p of g.players){
       if(!p.voice||p.voiceUntil<g.elapsed||!['up','down'].includes(p.hp))continue;
@@ -842,7 +874,7 @@ function schoolCore() {
       if(volume>loudest){loudest=volume;source=p;at=point;}
     }
     if(!source)return;
-    attract(g,at,1000);
+    hear(g,m,at,7);
     if(source.hidden>=0&&!m.inspect?.seen){
       if(m.inspect?.index===source.hidden){
         if(m.inspect.wait>0&&g.elapsed-m.inspect.started>.6)m.inspect.force=true;
@@ -909,7 +941,7 @@ function schoolCore() {
       if(len<.001||vx*(b.x-x)+vz*(b.z-z)<=0||blocked(p,b,g))continue;
       const speed=p.run?5.4:p.crouch?1.6:3.85;
       Object.assign(b,{moving:true,at:g.elapsed,kickedUntil:g.elapsed+.23,shooter:null,
-        vx:speed*vx/len,vz:speed*vz/len,vy:speed*.31,ignore:pursuing(g)});
+        vx:speed*vx/len,vz:speed*vz/len,vy:speed*.31,ignore:ignoreMask(g)});
       ballImpact(g,b,speed*.62,'kick');
     }
     const distance=dist(p,before);
@@ -919,7 +951,7 @@ function schoolCore() {
       p.last=p.steps;
       const water=p.z>26,grate=p.run&&p.x>23&&p.z<-18&&p.z>-34;
       if(water||grate||p.run)attract(g,p,grate?29:water?(p.crouch?8:21):17);
-      if(grate||water)emit(g,water?'splash':'metal',p);
+      if(grate||water)emit(g,water?'splash':'metal',p,p.id);
     }
   }
   function nearbyZone(p){
@@ -1060,7 +1092,7 @@ function schoolCore() {
     if(kind==='fuse'){g.count--;g.looseFuses++;}
     if(kind==='photo')g.photos.splice(g.photos.indexOf(item.photo),1);
     const point=thrown?{x:p.x,z:p.z}:dropSpot(g,p);
-    const o={...point,item,at:g.elapsed,yaw:p.yaw,fromX:p.x,fromZ:p.z,ignore:pursuing(g)};
+    const o={...point,item,at:g.elapsed,yaw:p.yaw,fromX:p.x,fromZ:p.z,ignore:ignoreMask(g)};
     if(thrown){
       o.thrown=true;
       const angle=clamp(p.pitch+.32,-1.34,1.43),speed=8.75*Math.cos(angle);
@@ -1085,7 +1117,7 @@ function schoolCore() {
   // There is one basketball per room. It lives either here or in exactly
   // one inventory. Throws, rebounds and scores run on the room clock.
   const gravity=9.81;
-  const eyeY=p=>floorY(p)+(p.crouch?1.05:1.595)+.52*Math.sin(p.jump*5.93);
+  const eyeY=p=>floorY(p)+(p.crouch?1.05:1.595)+jumpHeight(p.jump);
   function aimingAtHoop(p){
     const range=dist(p,hoop);
     if(p.z<hoop.z+.6||range<1.05||range>6)return false;
@@ -1098,7 +1130,7 @@ function schoolCore() {
   function launchBall(g,p,shoot){
     const sx=-Math.sin(p.yaw),sz=-Math.cos(p.yaw);
     const b=g.ball={x:p.x,y:eyeY(p)-(shoot?.12:.36),z:p.z,at:g.elapsed,
-      moving:true,shooter:shoot?p.id:null,ignore:pursuing(g)};
+      moving:true,shooter:shoot?p.id:null,ignore:ignoreMask(g)};
     // Keep the release on this side of even a thin door.
     const hand={x:p.x+.42*sx+.12*sz,z:p.z+.42*sz-.12*sx};
     if(!solid.some(o=>hit(p,hand,o,ballRadius))&&!doorPanels(g).some(o=>hit(p,hand,o,ballRadius))){
@@ -1122,7 +1154,7 @@ function schoolCore() {
     b.soundAt=g.elapsed+.07;
     emit(g,'bounce',b,null,{kind,strength:Math.min(1,speed/5)});
     const radius=kind==='rim'?24:Math.min(19,3+2.6*speed);
-    if(!b.ignore)distract(g,b,radius);
+    distract(g,b,radius,b.ignore);
   }
   function rebound(g,b,nx,ny,nz,elasticity,kind){
     const incoming=-(nx*b.vx+ny*b.vy+nz*b.vz);
@@ -1165,7 +1197,7 @@ function schoolCore() {
     emit(g,'basket',hoop,b.shooter,++g.baskets);
     // The hanging net brakes a made shot. A rebound cannot score twice.
     b.shooter=null;b.vx*=.08;b.vz*=.08;b.vy*=.65;
-    if(!b.ignore)distract(g,hoop,9);
+    distract(g,hoop,9,b.ignore);
   }
   function stepBall(g,dt){
     const b=g.ball;
@@ -1200,7 +1232,7 @@ function schoolCore() {
     if(!g.ball?.moving||delay<=0)return g.ball;
     // Extrapolate between network packets on a copy. No speculative basket,
     // sound or change of AI target is allowed back into the real round.
-    const sample={...g,ball:{...g.ball},events:[],enemy:{...g.enemy}};
+    const sample={...g,ball:{...g.ball},events:[],enemies:[]};
     stepBall(sample,Math.min(.12,delay));
     return sample.ball;
   }
@@ -1209,7 +1241,7 @@ function schoolCore() {
     const sound=kind==='prop'?finds[id].type:kind;
     const range=treasures[sound]?.[1]??({photo:5,pig:9,cutter:28,cell:17,fuse:19}[kind]||16);
     emit(g,'drop',o,null,sound);
-    if(!o.ignore)distract(g,o,o.thrown?range:Math.min(range*.55,kind==='cutter'?17:9));
+    distract(g,o,o.thrown?range:Math.min(range*.55,kind==='cutter'?17:9),o.ignore);
   }
   function fly(g,o,dt){
     const b=o.air,steps=Math.ceil(dt*60),h=dt/steps,panels=doorPanels(g);
@@ -1237,7 +1269,7 @@ function schoolCore() {
       // Remember a loud lock long enough to cross the corridor at patrol speed.
       // Seeing a player or hearing something new can still interrupt the search.
       const d=levels[g.d];
-      attract(g,f,28*d.hearing,Math.max(7,3+1.25*dist(g.enemy,f)/d.patrol));
+      attract(g,f,28*d.hearing,true);
     });
     for(const o of g.drops){
       if(o.air)fly(g,o,g.elapsed-prev);
@@ -1246,7 +1278,7 @@ function schoolCore() {
   }
   function seesPig(g,p){
     if(!handsFree(p)||dist(p,pig)>2.35)return false;
-    const dx=pig.x-p.x,dz=pig.z-p.z,dy=pig.y-(p.crouch?1.05:1.595)-.52*Math.sin(p.jump*5.93);
+    const dx=pig.x-p.x,dz=pig.z-p.z,dy=pig.y-(p.crouch?1.05:1.595)-jumpHeight(p.jump);
     const facing=dy*Math.sin(p.pitch)-(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))*Math.cos(p.pitch);
     return facing>.943*Math.hypot(dx,dy,dz)&&!blocked(p,pig,g);
   }
@@ -1272,7 +1304,7 @@ function schoolCore() {
     toy.press=g.elapsed;
     emit(g,'squeak',p,p.id,toy.count++%3);
     // Only the deliberate squeak makes noise, never the automatic inspection.
-    distract(g,p,10*(blocked(g.enemy,p,g)?.5:1));
+    distract(g,p,10,0,true);
   }
   function prompt(g,p){
     if(!p||g.intro||g.end||p.hp!=='up')return null;
@@ -1407,7 +1439,7 @@ function schoolCore() {
   }
   function alertPanel(g){
     if(g.power)return;
-    g.enemy.checkPanel=true;g.enemy.repath=0;
+    for(const m of g.enemies){m.checkPanel=true;m.repath=0;}
     emit(g,'click',breaker);
   }
   function advance(g,p,before){
@@ -1429,10 +1461,10 @@ function schoolCore() {
       -((point.x-eye.x)*Math.sin(p.yaw)+(point.z-eye.z)*Math.cos(p.yaw))>len*.945&&
       Math.abs(p.pitch)<.57&&!blocked(eye,point,g);
   }
-  function canSee(g,p){
+  function canSee(g,m,p){
     if(p.hp!=='up'||p.hidden>=0||p.safe>0)return false;
     const range=p.crouch&&!p.torch?5:12+stage(g)*3;
-    const visible=q=>dist(g.enemy,q)<range&&!blocked(g.enemy,q,g);
+    const visible=q=>dist(m,q)<range&&!blocked(m,q,g);
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
   function act(g,p,key) {
@@ -1485,8 +1517,7 @@ function schoolCore() {
       }
       p.energy-=25;p.pulseReady=g.elapsed+30;p.pulseUntil=g.elapsed+.19;
       if(!p.energy)p.torch=false;
-      const m=g.enemy;
-      if(!(m.immune>g.elapsed)&&illuminated(g,p,m)){
+      for(const m of g.enemies)if(!(m.immune>g.elapsed)&&illuminated(g,p,m)){
         m.rest=Math.max(m.rest,1);m.immune=g.elapsed+8;m.warning=0;m.dash=0;
       }
       emit(g,'pulse',p,p.id);
@@ -1497,10 +1528,10 @@ function schoolCore() {
       if(p.energy>=99.9||!takeOne(p,'cell')){
         emit(g,'info',p,p.id,amount(p,'cell')?'Заряд полный':'Нет запасных батареек');return;
       }
-      p.energy=Math.min(100,p.energy+50);p.torch=true;emit(g,'cell',p,p.id);return;
+      p.energy=Math.min(100,p.energy+cellBoost);p.torch=true;emit(g,'cell',p,p.id);return;
     }
     if(key==='jump'&&p.hidden<0&&p.cam<0&&p.jump<=0){
-      p.jump=.53;attract(g,p,11);return;
+      p.jump=jumpDuration;p.jumpNo++;p.lean=0;attract(g,p,11);return;
     }
     if(key!=='use'&&!/^pin[0-9]{3,4}$/.test(key))return;
     const choice=prompt(g,p);
@@ -1573,7 +1604,7 @@ function schoolCore() {
         break;
       case 'hide':
         if(g.players.some(q=>q.hidden===i)){info('В шкафу уже прячутся');break;}
-        if(canSee(g,p))g.enemy.inspect={index:i,seen:true,wait:0};
+        for(const m of g.enemies)if(canSee(g,m,p))m.inspect={index:i,seen:true,wait:0};
         p.torch=false;p.pulseUntil=0;
         p.run=false;p.moving=0;p.jump=0;p.hidden=i;emit(g,'hide',p,p.id);break;
       case 'tool':{
@@ -1603,7 +1634,8 @@ function schoolCore() {
           break;
         }
         deposit(g,'fuse');
-        g.power=true;g.lightsOff=false;g.enemy.checkPanel=false;g.enemy.route=[];g.enemy.repath=0;
+        g.power=true;g.lightsOff=false;
+        for(const m of g.enemies){m.checkPanel=false;m.route=[];m.repath=0;}
         emit(g,'alarm',p);break;
       case 'exit':
         if(g.power){p.hp='out';spill(g,p);emit(g,'escape',p,p.id,p.name);}
@@ -1620,28 +1652,32 @@ function schoolCore() {
     g.end=escaped?'won':'lost';
     g.ending=!escaped?'lost':g.secret&&g.photos.length===7?'secret':escaped<g.players.length?'left':'escape';
   }
-  function catchPlayer(g,victim){
-    const m=g.enemy;
-    Object.assign(victim,{hp:'down',bleed:levels[g.d].save,cam:-1,hidden:-1,run:false,restore:0});
+  function catchPlayer(g,m,victim){
+    Object.assign(victim,{hp:'down',bleed:levels[g.d].save,cam:-1,hidden:-1,run:false,restore:0,jump:0});
     Object.assign(m,{rest:1.1,retreatUntil:g.elapsed+7,target:null,seen:0,noise:null,inspect:null,
       goal:null,warning:0,dash:0,home:(m.home+2)%route.length});
     emit(g,'caught',victim,victim.id,victim.name);
   }
-  function speed(g,hunt){
+  function speed(g,hunt,m=g.enemies[0]){
     const d=levels[g.d];
-    return g.enemy.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
+    return m.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
   }
-  function drive(g,goal,dt,pace){
-    const m=g.enemy;
-    if(m.repath<=0||!m.goal||dist(m.goal,goal)>1.65){
-      m.goal={x:goal.x,z:goal.z};
-      m.route=path(m,goal,g);m.repath=.47;
-    }
+  function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
     const direct=!(inAisle&&openStalls.some(o=>hit(m,goal,o,.31)))&&!solid.some(o=>hit(m,goal,o,.3))&&!doorPanels(g).some(o=>!o.closed&&hit(m,goal,o,.3))&&
       !barriers.some((o,i)=>locked(g,i)&&hit(m,goal,o,.3));
+    if(m.repath<=0||!m.goal||dist(m.goal,goal)>1.65||(!direct&&m.direct)){
+      m.goal={x:goal.x,z:goal.z};
+      m.route=direct?[]:path(m,goal,g,!!m.stalled);
+      m.repath=.47;
+    }
+    m.direct=direct;
     const target=direct?goal:m.route[0];
-    if(!target){m.repath=0;return;}
+    if(!target){
+      // If the target is behind a lock, a patrol must not wait there forever.
+      if(m.state==='patrol'){m.home=(m.home+1)%route.length;m.repath=0;}
+      return;
+    }
     const len=dist(m,target);
     const ratio=Math.min(1,dt*pace/Math.max(len,.001));
     const next={x:m.x+(target.x-m.x)*ratio,z:m.z+(target.z-m.z)*ratio};
@@ -1657,18 +1693,35 @@ function schoolCore() {
     if(shut){
       swingStall(g,shut.stall,m);m.rest=.47;m.dash=m.warning=0;return;
     }
-    if(!overlap(next,.275)&&!doorPanels(g).some(o=>inside(next,o,.28)))Object.assign(m,next);
-    else {m.repath=0;m.dash=0;}
-    if(!direct&&len<(inAisle?pace*dt+.001:.18))m.route.shift();
+    const fits=q=>!overlap(q,.275)&&!doorPanels(g).some(o=>inside(q,o,.28));
+    if(fits(next)){
+      Object.assign(m,next);m.stalled=0;
+      // Consume a waypoint only once we actually get there. Even 10 cm too
+      // early can put the next segment through a seat back or a door frame.
+      if(!direct&&len<=pace*dt+.0001)m.route.shift();
+    }else{
+      m.repath=0;m.dash=0;m.stalled=(m.stalled||0)+dt;
+      const side={x:next.x,z:m.z},forward={x:m.x,z:next.z};
+      if(Math.abs(next.x-m.x)>.001&&fits(side))m.x=next.x;
+      else if(Math.abs(next.z-m.z)>.001&&fits(forward))m.z=next.z;
+      else if(m.stalled>.35){
+        // Back out of a tight spot on the same side of any wall. This also
+        // handles a locker leaf swinging out while the hunter is passing.
+        const q=cell(nearest(m)),d=dist(m,q);
+        const step=Math.min(1,pace*dt/Math.max(.001,d));
+        const back={x:m.x+(q.x-m.x)*step,z:m.z+(q.z-m.z)*step};
+        if(fits(back)&&!solid.some(o=>hit(m,q,o,.27)))Object.assign(m,back);
+      }
+    }
   }
-  function ai(g,dt) {
-    const m=g.enemy,d=levels[g.d],time=g.elapsed,level=stage(g);
+  function ai(g,m,dt) {
+    const d=levels[g.d],time=g.elapsed,level=stage(g);
     m.rest-=dt;m.repath-=dt;
-    listen(g);
+    listen(g,m);
     if(m.rest>0)return;
     const live=g.players.filter(p=>p.hp==='up'&&p.hidden<0&&p.safe<=0).sort((a,b)=>dist(a,m)-dist(b,m));
     const retreat=m.retreatUntil>time&&!g.power;
-    const target=retreat?null:live.find(p=>canSee(g,p));
+    const target=retreat?null:live.find(p=>canSee(g,m,p));
     let goal=null;
     if(target){
       if(m.target!==target.id){
@@ -1691,7 +1744,7 @@ function schoolCore() {
             if(s.seen||s.force){
               const q=g.players.find(p=>p.hp==='up'&&p.hidden===s.index);
               g.openLocker={index:s.index,start:time};emit(g,'clank',front);
-              if(q)catchPlayer(g,q);
+              if(q)catchPlayer(g,m,q);
             }
             m.inspect=null;m.noise=null;m.rest=.58;return;
           }
@@ -1747,9 +1800,9 @@ function schoolCore() {
       m.warning=.85;m.dashTarget=target.id;emit(g,'rush',m);
     }
     if(!(m.watch>time&&target&&dist(m,target)>5)&&!m.inspect?.wait)
-      drive(g,goal,dt,speed(g,!!target));
-    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!panes.some(o=>hit(m,p,o)));
-    if(victim)catchPlayer(g,victim);
+      drive(g,m,goal,dt,speed(g,!!target,m));
+    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!solid.some(o=>hit(m,p,o)));
+    if(victim)catchPlayer(g,m,victim);
   }
   function step(g,dt){
     if(g.end)return;
@@ -1764,8 +1817,8 @@ function schoolCore() {
     if(!g.power&&!g.lightsOff&&stage(g)<4){
       if(g.elapsed>=g.lightsAt)cutLights(g,breaker);
       else if(g.elapsed>=g.flickerAt){
-        const m=g.enemy,near=g.players.find(p=>dist(m,p)<12);
-        const here=near&&Math.random()<.65?near:g.players[Math.floor(Math.random()*g.players.length)]||m;
+        const near=g.players.find(p=>g.enemies.some(m=>dist(m,p)<12));
+        const here=near&&Math.random()<.65?near:g.players[Math.floor(Math.random()*g.players.length)]||g.enemies[0];
         g.flicker={x:here.x,z:here.z,start:g.elapsed,count:Math.random()<.55?1:3};
         g.flickerAt=g.elapsed+7+Math.random()*12;emit(g,'buzz',here);
       }
@@ -1775,7 +1828,7 @@ function schoolCore() {
       if(!player){finish(g);return;}
       if(event<.23){
         const i=doors.findIndex((o,i)=>!g.open[i]&&!locked(g,doorGate[i])&&dist(player,o)<10&&dist(player,o)>2);
-        if(i>=0)toggleDoor(g,i,g.enemy);
+        if(i>=0)toggleDoor(g,i,g.enemies[0]);
         else emit(g,'phone',{x:-30.7,z:-40.2});
       }else if(event<.48){
         const empty=lockers.filter((_,i)=>!g.players.some(p=>p.hidden===i));
@@ -1833,10 +1886,11 @@ function schoolCore() {
         if(!overlap(point,.3)&&!blocked(victim,point,g))g.ghost=point;
       }
     }
-    ai(g,dt);finish(g);
+    for(const m of g.enemies)ai(g,m,dt);
+    finish(g);
   }
-  return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,props,lockers,control,exit,terminal,notes,palette,symbols,
-    levels,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
+  return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,vision,props,lockers,control,exit,terminal,notes,palette,symbols,
+    levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,
@@ -2021,6 +2075,7 @@ function rasterRenderer(surface){
         let cool=sky*.29;
         let spec=0;
         cone*=.36+.64*Math.abs(facing);
+        if(teamLight.count.value)cone+=teamLight.power(x,y,z,axis);
         if(kind===1){
           tint=y>1.43?0xc0ad8e:0x295a47;
           if(noise<.265)tint=0x897563;
@@ -2170,6 +2225,10 @@ void main(){
 const fragment = `
 uniform float time;
 uniform float torch;
+uniform int teamCount;
+uniform vec4 teamPos[4];
+uniform vec3 teamAim[4];
+uniform sampler2D teamDepth;
 uniform float outage;
 uniform float emergency;
 uniform vec3 lightEvent;
@@ -2191,6 +2250,23 @@ float hash(vec2 p){
 }
 float glow(vec3 delta,vec3 n,float radius){
   return (.12+.88*max(dot(normalize(delta),n),0.))/(1.+dot(delta,delta)/radius);
+}
+float teammateLight(vec3 n){
+  float sum=0.;
+  for(int i=0;i<4;i++){
+    if(i>=teamCount)break;
+    vec3 delta=pos-teamPos[i].xyz;
+    float sq=dot(delta,delta);
+    if(sq>256.||sq<.005)continue;
+    vec3 ray=delta*inversesqrt(sq);
+    float alignment=dot(ray,teamAim[i]);
+    if(alignment<=.90)continue;
+    float angle=fract(atan(delta.z,delta.x+.00001)*.15915494+1.);
+    float stop=texture2D(teamDepth,vec2(angle,(float(i)+.5)/4.)).r*16.;
+    if(length(delta.xz)>stop+.13)continue;
+    sum+=teamPos[i].w*smoothstep(.90,.981,alignment)*(.29+.81*max(0.,dot(-ray,n)))/(1.+.035*sq);
+  }
+  return sum;
 }
 void main(){
   vec3 n=normalize(norm);
@@ -2224,6 +2300,7 @@ void main(){
   float cone=(1.-smoothstep(.20,.46,a))*.68+.32*exp(-a*a*5.);
   cone+=.035*exp(-abs(a-.315)*76.);
   float torchPower=torch*cone*max(0.,dot(n,normalize(v))) / (1.+dist*dist*.035);
+  if(teamCount>0)torchPower+=teammateLight(n);
   vec3 shade=(vec3(.158,.191,.242)+n.y*.044)*(.24+.76*mains);
   vec3 overhead=vec3(3.75-mod(x+3.75,7.5),3.4-y,mod(depth+4.,8.)-4.);
   if(lab){
@@ -2362,7 +2439,7 @@ const programs = new Map();
 function material(map=white) {
   if(!programs.has(map)) programs.set(map,new T.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment,
-    uniforms:{time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
+    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
     extensions:{derivatives:true}
   }));
   return programs.get(map);
@@ -2486,6 +2563,80 @@ function plaque(text,fg,bg,w=512,h=256,size=155){
     }
   });
 }
+
+// One horizontal depth map per teammate. Both renderers use the same wall,
+// furniture and moving door silhouettes, without an extra scene render.
+const teamLight=(()=>{
+  const slots=4,rays=384,range=16,tau=2*Math.PI;
+  const data=new Uint8Array(slots*rays*4);
+  const depth=new T.DataTexture(data,rays,slots,T.RGBAFormat);
+  depth.needsUpdate=true;
+  const origins=Array.from({length:slots},()=>new T.Vector4());
+  const dirs=Array.from({length:slots},()=>new T.Vector3());
+  const previous=Array.from({length:slots},()=>({}));
+  const count={value:0};
+  const uniforms={teamCount:count,teamPos:{value:origins},teamAim:{value:dirs},teamDepth:{value:depth}};
+  const invX=new Float32Array(rays),invZ=new Float32Array(rays);
+  for(let j=0;j<rays;j++){
+    const angle=(j+.5)*tau/rays;
+    invX[j]=1/Math.cos(angle);invZ[j]=1/Math.sin(angle);
+  }
+  const stops=new Float32Array(rays);
+  function trace(x,z,boxes){
+    for(const box of boxes){
+      const dx=box.x-x,dz=box.z-z,w=box.w/2,d=box.d/2;
+      if(Math.abs(dx)>range+w||Math.abs(dz)>range+d)continue;
+      for(let j=0;j<rays;j++){
+        const x1=(dx-w)*invX[j],x2=(dx+w)*invX[j],z1=(dz-d)*invZ[j],z2=(dz+d)*invZ[j];
+        const near=Math.max(0,Math.min(x1,x2),Math.min(z1,z2));
+        if(near<stops[j]&&near<=Math.min(Math.max(x1,x2),Math.max(z1,z2)))stops[j]=near;
+      }
+    }
+  }
+  function update(g,viewer,dt,flicker){
+    count.value=0;
+    for(const q of g.players){
+      if(q===viewer||!core.handsFree(q))continue;
+      const pulse=q.pulseUntil>g.elapsed;
+      if(!pulse&&(!q.torch||q.energy<=0))continue;
+      if(count.value===slots)break;
+      const i=count.value++,old=previous[i],eye=core.eyes(g,q);
+      const weak=flicker&&q.energy<15&&Math.sin(g.elapsed*2.15)>.87&&Math.sin(g.elapsed*17)>0;
+      origins[i].set(eye.x,core.floorY(q)+(q.crouch?.91:1.28)+core.jumpHeight(q.jump),eye.z,pulse?3.5:weak?.19:1);
+      const pitch=q.pitch-.065,c=Math.cos(pitch);
+      const yaw=old.player===q.id&&!pulse?old.yaw+Math.atan2(Math.sin(q.yaw-old.yaw),Math.cos(q.yaw-old.yaw))*(1-Math.exp(-dt*27)):q.yaw;
+      dirs[i].set(-Math.sin(yaw)*c,Math.sin(pitch),-Math.cos(yaw)*c);
+      old.player=q.id;old.yaw=yaw;
+      const panels=core.doorPanels(g);
+      if(old.x===eye.x&&old.z===eye.z&&old.panels===panels)continue;
+      old.x=eye.x;old.z=eye.z;old.panels=panels;
+      stops.fill(range);
+      trace(eye.x,eye.z,core.vision);
+      trace(eye.x,eye.z,panels);
+      for(let j=0;j<rays;j++)data[(i*rays+j)*4]=Math.round(255*stops[j]/range);
+      depth.needsUpdate=true;
+    }
+    for(let i=count.value;i<slots;i++)previous[i].player=null;
+  }
+  function power(x,y,z,axis){
+    let sum=0;
+    for(let i=0;i<count.value;i++){
+      const pos=origins[i],aim=dirs[i],dx=x-pos.x,dy=y-pos.y,dz=z-pos.z;
+      const sq=dx*dx+dy*dy+dz*dz;
+      if(sq>range*range||sq<.005)continue;
+      const dist=Math.sqrt(sq),alignment=(dx*aim.x+dy*aim.y+dz*aim.z)/dist;
+      if(alignment<=.90)continue;
+      const angle=Math.atan2(dz,dx)/tau;
+      const j=Math.floor((angle-Math.floor(angle))*rays)%rays;
+      if(Math.sqrt(dx*dx+dz*dz)>data[(i*rays+j)*4]*range/255+.13)continue;
+      const facing=(axis<2?dx:axis<4?dy:dz)*(axis%2?1:-1)/dist;
+      const u=Math.min(1,(alignment-.90)/.081);
+      sum+=pos.w*u*u*(3-2*u)*(.29+.81*Math.max(0,facing))/(1+.035*sq);
+    }
+    return sum;
+  }
+  return {uniforms,count,update,power};
+})();
 
 const core=schoolCore();
 const {dist,clamp}=core;
@@ -3294,8 +3445,8 @@ function animateSchool(g,t,dt,roomTime=g.elapsed,flickerAllowed=true){
     water.scale.setScalar(1-.48*drain**3);
     water.position.y=.594-.006*drain;
   });
-  const check=g.enemy.inspect;
   lockerLeaves.forEach((hinges,index)=>{
+    const check=g.enemies.find(m=>m.inspect?.index===index&&m.inspect.wait>roomTime)?.inspect;
     const angle=core.lockerAngle(g,index,roomTime);
     const rattle=check?.index===index&&check.wait>roomTime&&check.wait-roomTime<.44&&
       (check.seen||check.force) ? .012*Math.sin(35*(check.wait-roomTime))**2 : 0;
@@ -3572,6 +3723,20 @@ return {person,jacket,legs,arms,hands,ground,lampLight,extraPockets};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();
+// Share geometry, textures and room lights. Each face has its own expression.
+const hunters=Array.from({length:core.enemyCount},(_,i)=>{
+  const normal=i?faces[0].clone():faces[0];
+  const signal=i?faces[1].clone():faces[1];
+  const shadow=i?floatingShadow.clone():floatingShadow;
+  const smile=i?{value:0}:expression.smile;
+  if(i){
+    scene.add(normal,signal,shadow);
+    normal.children.find(child=>child.isMesh).material=new T.ShaderMaterial({
+      vertexShader:vertex,fragmentShader:fragment,uniforms:{...expression,smile}
+    });
+  }
+  return {normal,signal,shadow,smile};
+});
 const phantom=faces[1].clone();
 const flashFace=faces[1].clone();
 scene.add(phantom,flashFace);
@@ -4258,7 +4423,9 @@ function connectSound(source,gain,at){
     const d=Math.hypot(dx,dz);
     const heading=camera.rotation.y;
     panner.pan.value=clamp((dx*Math.cos(heading)-dz*Math.sin(heading))/Math.max(.5,d),-1,1);
-    gain/=1+.13*d;
+    const teammate=at.id!=null&&at.id!==myId&&
+      (at.hp||['squeak','hide','door','pulse','metal','splash','push','flush','stall'].includes(at.type));
+    gain*=(teammate?1.35:1)/(1+.13*d);
     level.connect(panner);panner.connect(master);
   }else level.connect(master);
   level.gain.value=gain;
@@ -4562,10 +4729,11 @@ function playEventSound(e,me,g){
     case 'death':effect(121,31,.91,.26,at);break;
   }
 }
-let lastBeat=0,lastAlarm=0,lastBreath=0,lastThump=0,nextDrop=0;
+let lastBeat=0,lastAlarm=0,lastBreath=0,nextDrop=0;
+const thumps=[];
 const leakyTap={x:-16,z:-49.33};
 const footMarks=new Map();
-function mixAudio(game,me,distTo){
+function mixAudio(game,me){
   if(!ctx)return;
   const time=game.elapsed;
   if(time>nextDrop&&Math.hypot(camera.position.x-leakyTap.x,camera.position.z-leakyTap.z)<14){
@@ -4576,7 +4744,7 @@ function mixAudio(game,me,distTo){
     nextDrop=time+.62+1.93*rnd();
   }
   for(const p of game.players){
-    if(p.hp!=='up'||p.hidden>=0)continue;
+    if(p.hp!=='up'||p.hidden>=0||p.jump>0)continue;
     const step=p.run?1.77:1.52;
     const marker=footMarks.get(p.id)??0;
     if(p.steps-marker>=step){
@@ -4589,17 +4757,20 @@ function mixAudio(game,me,distTo){
       footMarks.set(p.id,p.steps);
     }
   }
+  const distances=game.enemies.map(m=>dist(m,me)),distTo=Math.min(...distances);
   if(distTo<16&&time>lastBeat){
     const gain=.12+.4*(1-distTo/16);
     effect(82,40,.25,gain);
     effect(73,35,.23,gain*.81,null,.154);
     lastBeat=time+.37+distTo*.043;
   }
-  if(!(game.enemy.quiet>time)&&distTo<19&&time>lastThump){
-    effect(172,23,.68,.85,game.enemy);
-    effect(480,49,.35,.47,game.enemy,.01,'noise');
-    lastThump=time+(game.enemy.target?.32:.68);
-  }
+  game.enemies.forEach((m,i)=>{
+    if(m.quiet>time||distances[i]>=19||time<=(thumps[i]??i*.12))return;
+    const strength=distances[i]===distTo?1:.6;
+    effect(172,23,.68,.85*strength,m);
+    effect(480,49,.35,.47*strength,m,.01,'noise');
+    thumps[i]=time+(m.target?.32:.68)+i*.019;
+  });
   if(me.stamina<26&&time>lastBreath){cue('breath',.41);lastBreath=time+4.4;}
   if(game.power&&time>=lastAlarm){
     effect(370,660,.94,.055,null,0,'triangle');
@@ -4608,7 +4779,7 @@ function mixAudio(game,me,distTo){
   }
 }
 function resetMix(){
-  lastBeat=lastAlarm=lastBreath=lastThump=nextDrop=0;footMarks.clear();
+  lastBeat=lastAlarm=lastBreath=nextDrop=0;thumps.length=0;footMarks.clear();
 }
 
 const $=id=>document.getElementById(id);
@@ -4761,9 +4932,9 @@ function setRules(){
   const update=changed=>{
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
-    $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
+    $('difficultyHelp').textContent='В школе три Равиля. '+['Шаги слышны всегда, без рывков.','Могут поджидать за углом.','Засады и короткие рывки.','В финале догоняют даже бегущего игрока.'][d]+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
-      ' · Мест '+level.capacity+' · Запас батареек '+level.cells;
+      ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';
     if(!changed)return;
     if(network)network.pendingSettings={d,locks};
     else {Object.assign(options,{d,locks});save();}
@@ -5054,9 +5225,47 @@ function connect(kind){
   status('Подключение…');
   poll(network);
 }
+// Draw a jump on a local clock, including while a packet is in flight.
+// The server increments jumpNo only for accepted jumps. An acknowledgement
+// must never rewind a jump already shown on this client.
+function syncJumps(net,g,now){
+  const tracks=net.jumps??=new Map();
+  for(const p of g.players){
+    if(!core.handsFree(p)||g.intro||g.end){tracks.delete(p.id);continue;}
+    const track=tracks.get(p.id);
+    if(track?.pending){
+      if(p.ack<track.pending)continue;
+      // On a very quick repeat the previous jump can still be active on
+      // the server. Finish the prediction once, without replaying either.
+      track.pending=0;track.number=p.jumpNo;
+      continue;
+    }
+    if(track?.number===p.jumpNo)continue;
+    // A whole remote jump may fit between two HTTP polls.
+    const missed=track&&p.jumpNo>track.number&&now-net.jumpPacket<1000;
+    tracks.set(p.id,{number:p.jumpNo,start:p.jump>0||missed?now:-Infinity});
+  }
+  net.jumpPacket=now;
+  updateJumps(net,g,now);
+}
+function updateJumps(net,g,now){
+  for(const p of g.players){
+    const track=net.jumps?.get(p.id);
+    if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
+  }
+}
 function command(key){
   if(!playing())return;
-  if(network)queue.push([++inputNumber,key]);
+  if(network){
+    if(key==='jump'){
+      const p=myself(),now=performance.now();
+      updateJumps(network,gameState,now);
+      if(!core.handsFree(p)||p.jump>0||network.jumps?.get(p.id)?.pending)return;
+      (network.jumps??=new Map()).set(p.id,{start:now,number:p.jumpNo+1,pending:inputNumber+1});
+      p.jump=core.jumpDuration;p.lean=0;
+    }
+    queue.push([++inputNumber,key]);
+  }
   else core.act(gameState,myself(),key);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
@@ -5088,10 +5297,13 @@ function applyReply(net,response){
     gameState=null;net.sent=0;lobby();return;
   }
   if(!gameState||roundChanged){
+    net.jumps=new Map();
+    syncJumps(net,response.game,net.last);
     enter(response.game);
     return;
   }
   gameState=response.game;
+  syncJumps(net,gameState,net.last);
   const p=myself();
   queue=queue.filter(q=>q[0]>p.ack);
   if(queue.length)for(const [,dt,...input] of queue)if(typeof dt==='number')core.walk(gameState,p,input,dt);
@@ -5136,6 +5348,7 @@ window.addEventListener('pagehide',disconnect);
 // room. Microphone samples travel over a separate, gated WebRTC audio track.
 const voice=(()=>{
   const links=new Map(),volumes=new Map(),retry=new Map();
+  const voiceGain=who=>volumes.get(who)??150;
   const states=['Выкл.','Молчу','Шёпот','Разговор','Крик'];
   const waveBars='<i></i><i></i><i></i><i></i><i></i>';
   const supported=()=>typeof RTCPeerConnection==='function'&&typeof AudioContext==='function';
@@ -5246,7 +5459,7 @@ const voice=(()=>{
     const current=$('voicePanel');
     if(current)current.remove();
     const peersHtml=network.members.filter(m=>m.id!==myId).map(m=>
-      '<label>'+safeText(m.name)+'<span><input type="range" min="0" max="150" step="5" data-voice-gain="'+m.id+'" value="'+(volumes.get(m.id)??100)+'"><output>'+(volumes.get(m.id)??100)+'%</output></span></label>').join('');
+      '<label>'+safeText(m.name)+'<span><input type="range" min="0" max="250" step="5" data-voice-gain="'+m.id+'" value="'+voiceGain(m.id)+'"><output>'+voiceGain(m.id)+'%</output></span></label>').join('');
     const inputs=devices.map((d,i)=>'<option value="'+safeText(d.deviceId)+'">'+safeText(d.label||'Микрофон '+(i+1))+'</option>').join('');
     const supportedHere=supported()&&!!navigator.mediaDevices?.getUserMedia;
     const canListen=supported()&&window.isSecureContext;
@@ -5403,7 +5616,7 @@ const voice=(()=>{
       if(!link.gain)continue;
       const other=g?.players.find(x=>x.id===who);
       const channel=stage(g,me);
-      let gain=(volumes.get(who)??100)/100,pan=0,wall=false;
+      let gain=voiceGain(who)/100,pan=0,wall=false;
       if(!live()||!peerInfo(who)||channel!==stage(g,other))gain=0;
       else if(channel==='live'){
         const dx=other.x-me.x,dz=other.z-me.z;
@@ -6905,7 +7118,7 @@ function renderActors(g,p,viewer,dt,t){
     const knocked=q.hp==='down';
     person.visible=ground.visible=true;
     const blend=1-Math.exp(-dt*17);
-    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+Math.sin(q.jump*5.93)*.49,person.position.z+(q.z-person.position.z)*blend);
+    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+core.jumpHeight(q.jump),person.position.z+(q.z-person.position.z)*blend);
     person.rotation.set(knocked?1.39:-.25*wobble,q.yaw,.33*tilt,'YXZ');
     const lean=core.eyes(g,q).lean;
     jacket.rotation.z=-lean*.98;
@@ -6913,8 +7126,8 @@ function renderActors(g,p,viewer,dt,t){
     lampLight.position.x=-.31+lean;
     ground.position.set(q.x,core.floorY(q)+.006,q.z);
     person.scale.y=q.crouch?.79:1.04;
-    lampLight.visible=q.torch&&!knocked;
-    const gait=q.moving>0?Math.sin(q.steps*2.52)*.64:0;
+    lampLight.visible=(q.torch||q.pulseUntil>g.elapsed)&&!knocked&&q.cam<0;
+    const gait=q.jump>0?.27:q.moving>0?Math.sin(q.steps*2.52)*.64:0;
     for(let i=0;i<2;i++){
       legs[i].rotation.x=(i===0?1:-1)*(gait+.72*wobble);
       arms[i].rotation.z=(i===0?-1:1)*(.235+1.41*wobble);
@@ -6924,19 +7137,32 @@ function renderActors(g,p,viewer,dt,t){
     avatars[q.color].extraPockets.visible=core.hasSatchel(g,q);
     inventoryView.carry(avatars[q.color],q);
   }
-  const m=g.enemy;
-  for(const f of faces)f.visible=false;
-  const grin=m.smile??(m.mode===2?1:0);
-  expression.smile.value=grin;
-  const face=faces[surveillance?1:0];
-  face.visible=true;
   const cam=camera.position;
-  if(dist(face.position,m)>2)face.position.set(m.x,1.645,m.z);
-  const blend=1-Math.exp(-dt*23);
-  face.position.set(face.position.x+(m.x-face.position.x)*blend,core.floorY(m)+(m.inspect?.wait?1.54:1.645)+Math.sin(t*1.89)*.092,face.position.z+(m.z-face.position.z)*blend);
-  face.lookAt(cam);
-  face.rotateZ((m.warning?.37:m.inspect?.wait?-.29:.047*Math.sin(t*1.54)));
-  floatingShadow.position.set(m.x,core.floorY(m)+.009,m.z);
+  for(const [i,{normal,signal,shadow,smile}] of hunters.entries()){
+    const m=g.enemies[i],phase=t+i*1.94;
+    normal.visible=!!m&&!surveillance;
+    signal.visible=!!m&&surveillance;
+    shadow.visible=!!m;
+    if(!m)continue;
+    smile.value=m.smile??(m.mode===2?1:0);
+    const face=surveillance?signal:normal;
+    const blend=dist(face.position,m)>2?1:1-Math.exp(-dt*23);
+    const pos=face.position;
+    pos.x+=(m.x-pos.x)*blend;pos.z+=(m.z-pos.z)*blend;
+    if(core.overlap(pos,.26)){pos.x=m.x;pos.z=m.z;}
+    // The face is wider than its collision centre. Float above the seat
+    // backs in the aisles and ease back down in open space.
+    let lift=0;
+    if(pos.z< -38&&Math.abs(pos.x)<10)for(const row of core.seats){
+      const clearance=Math.max(Math.abs(pos.x-row.x)-row.w/2,Math.abs(pos.z-row.z)-row.d/2);
+      lift=Math.max(lift,clamp((1.28-clearance)*2,0,1));
+    }
+    face.scale.setScalar(1-.15*lift);
+    pos.y=core.floorY(m)+(m.inspect?.wait?1.54:1.645)+.59*lift+Math.sin(phase*1.89)*.092;
+    face.lookAt(cam);
+    face.rotateZ(m.warning?.37:m.inspect?.wait?-.29:.047*Math.sin(phase*1.54));
+    shadow.position.set(pos.x,core.floorY(m)+.009,pos.z);
+  }
   phantom.visible=!!g.ghost;
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);
@@ -7074,6 +7300,7 @@ function lookBy(horizontal,vertical){
   }
 }
 function renderRound(g,dt,t){
+  if(network)updateJumps(network,g,performance.now());
   const p=myself();
   const active=playing();
   const viewer=viewTarget(g,p);
@@ -7090,7 +7317,7 @@ function renderRound(g,dt,t){
       if(!network)core.step(g,seconds);
     }
     haunt(g,p);
-    mixAudio(g,p,dist(p,g.enemy));
+    mixAudio(g,p);
   }
   handleEvents(g);
   const surveillance=viewer.cam>=0;
@@ -7112,17 +7339,17 @@ function renderRound(g,dt,t){
     camera.rotation.set(eye.pitch,eye.yaw,0,'YXZ');
     bob=0;
   }else{
-    bob+=((viewer.moving>0?1:0)-bob)*Math.min(1,dt*14);
+    bob+=((viewer.moving>0&&!viewer.jump?1:0)-bob)*Math.min(1,dt*14);
     walking=viewer.steps*2.41;
     const height=core.floorY(viewer)+(viewer.crouch?1.05:1.595);
     const wobble=core.stumble(viewer,g.elapsed);
     const eye=core.eyes(g,viewer);
-    camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+.52*Math.sin(viewer.jump*5.93),eye.z);
+    camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+core.jumpHeight(viewer.jump),eye.z);
     camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
   }
   const showTorch=viewer.torch&&!surveillance&&!hiding&&viewer.hp==='up';
   const weak=options.flicker&&viewer.energy<15&&Math.sin(g.elapsed*2.15)>.87&&Math.sin(g.elapsed*17)>0;
-  light.value=viewer.pulseUntil>g.elapsed?3.5:showTorch?(weak?.19:1):0;
+  light.value=core.handsFree(viewer)&&viewer.pulseUntil>g.elapsed?3.5:showTorch?(weak?.19:1):0;
   lamp.visible=!surveillance&&!hiding;
   beamGlow.visible=lens.visible=showTorch;
   const aspect=clamp(camera.aspect,.5,1.3);
@@ -7131,21 +7358,23 @@ function renderRound(g,dt,t){
   lamp.rotation.y=.215;
   environment(g,t,dt);
   renderActors(g,p,viewer,dt,t);
+  teamLight.update(g,viewer,dt,options.flicker);
   pigToy.render(g,p,viewer,t,dt,active);
   inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null,g);
   if(active&&!g.end)hud(g,p);
 }
 
 const background=core.start([]);
-background.enemy={x:-25.6,z:-16.79,mode:2};
+const titleFace={x:-25.6,z:-16.79,mode:2};
+background.enemies=[titleFace];
 background.items.forEach(o=>o.taken=true);
 function menuScene(t,dt){
   lockerLens(-1);
   camera.position.set(-17.8+.23*Math.sin(t*.23),1.49,-16);
   camera.rotation.set(-.067+.012*Math.sin(.53*t),PI/2+.18+.042*Math.cos(t*.17),0,'YXZ');
-  background.enemy.x=-23.63+.84*Math.sin(.36*t);
-  background.enemy.mode=Math.sin(t*.45)>.76?2:0;
-  background.enemy.z=-16.92-.07*Math.sin(t);
+  titleFace.x=-23.63+.84*Math.sin(.36*t);
+  titleFace.mode=Math.sin(t*.45)>.76?2:0;
+  titleFace.z=-16.92-.07*Math.sin(t);
   light.value=.58;lamp.visible=false;flashFace.visible=false;
   environment(background,t,dt);
   renderActors(background,null,null,dt,t);
@@ -7200,6 +7429,7 @@ function cinematicFrame(g,dt){
 
 let last=performance.now(),stamp=last,frames=0;
 function frame(now) {
+  teamLight.count.value=0;
   const dt=clamp((now-last)/1000,0,.2);last=now;total+=dt;
   if(!gameState||!cinematicFrame(gameState,dt)){
     if(gameState)renderRound(gameState,dt,total);else menuScene(total,dt);

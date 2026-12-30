@@ -53,7 +53,9 @@ function connectSound(source,gain,at){
     const d=Math.hypot(dx,dz);
     const heading=camera.rotation.y;
     panner.pan.value=clamp((dx*Math.cos(heading)-dz*Math.sin(heading))/Math.max(.5,d),-1,1);
-    gain/=1+.13*d;
+    const teammate=at.id!=null&&at.id!==myId&&
+      (at.hp||['squeak','hide','door','pulse','metal','splash','push','flush','stall'].includes(at.type));
+    gain*=(teammate?1.35:1)/(1+.13*d);
     level.connect(panner);panner.connect(master);
   }else level.connect(master);
   level.gain.value=gain;
@@ -357,10 +359,11 @@ function playEventSound(e,me,g){
     case 'death':effect(121,31,.91,.26,at);break;
   }
 }
-let lastBeat=0,lastAlarm=0,lastBreath=0,lastThump=0,nextDrop=0;
+let lastBeat=0,lastAlarm=0,lastBreath=0,nextDrop=0;
+const thumps=[];
 const leakyTap={x:-16,z:-49.33};
 const footMarks=new Map();
-function mixAudio(game,me,distTo){
+function mixAudio(game,me){
   if(!ctx)return;
   const time=game.elapsed;
   if(time>nextDrop&&Math.hypot(camera.position.x-leakyTap.x,camera.position.z-leakyTap.z)<14){
@@ -371,7 +374,7 @@ function mixAudio(game,me,distTo){
     nextDrop=time+.62+1.93*rnd();
   }
   for(const p of game.players){
-    if(p.hp!=='up'||p.hidden>=0)continue;
+    if(p.hp!=='up'||p.hidden>=0||p.jump>0)continue;
     const step=p.run?1.77:1.52;
     const marker=footMarks.get(p.id)??0;
     if(p.steps-marker>=step){
@@ -384,17 +387,20 @@ function mixAudio(game,me,distTo){
       footMarks.set(p.id,p.steps);
     }
   }
+  const distances=game.enemies.map(m=>dist(m,me)),distTo=Math.min(...distances);
   if(distTo<16&&time>lastBeat){
     const gain=.12+.4*(1-distTo/16);
     effect(82,40,.25,gain);
     effect(73,35,.23,gain*.81,null,.154);
     lastBeat=time+.37+distTo*.043;
   }
-  if(!(game.enemy.quiet>time)&&distTo<19&&time>lastThump){
-    effect(172,23,.68,.85,game.enemy);
-    effect(480,49,.35,.47,game.enemy,.01,'noise');
-    lastThump=time+(game.enemy.target?.32:.68);
-  }
+  game.enemies.forEach((m,i)=>{
+    if(m.quiet>time||distances[i]>=19||time<=(thumps[i]??i*.12))return;
+    const strength=distances[i]===distTo?1:.6;
+    effect(172,23,.68,.85*strength,m);
+    effect(480,49,.35,.47*strength,m,.01,'noise');
+    thumps[i]=time+(m.target?.32:.68)+i*.019;
+  });
   if(me.stamina<26&&time>lastBreath){cue('breath',.41);lastBreath=time+4.4;}
   if(game.power&&time>=lastAlarm){
     effect(370,660,.94,.055,null,0,'triangle');
@@ -403,5 +409,5 @@ function mixAudio(game,me,distTo){
   }
 }
 function resetMix(){
-  lastBeat=lastAlarm=lastBreath=lastThump=nextDrop=0;footMarks.clear();
+  lastBeat=lastAlarm=lastBreath=nextDrop=0;thumps.length=0;footMarks.clear();
 }

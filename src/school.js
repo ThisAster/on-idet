@@ -805,8 +805,8 @@ function animateSchool(g,t,dt,roomTime=g.elapsed,flickerAllowed=true){
     water.scale.setScalar(1-.48*drain**3);
     water.position.y=.594-.006*drain;
   });
-  const check=g.enemy.inspect;
   lockerLeaves.forEach((hinges,index)=>{
+    const check=g.enemies.find(m=>m.inspect?.index===index&&m.inspect.wait>roomTime)?.inspect;
     const angle=core.lockerAngle(g,index,roomTime);
     const rattle=check?.index===index&&check.wait>roomTime&&check.wait-roomTime<.44&&
       (check.seen||check.force) ? .012*Math.sin(35*(check.wait-roomTime))**2 : 0;

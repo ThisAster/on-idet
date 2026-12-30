@@ -89,6 +89,10 @@ void main(){
 const fragment = `
 uniform float time;
 uniform float torch;
+uniform int teamCount;
+uniform vec4 teamPos[4];
+uniform vec3 teamAim[4];
+uniform sampler2D teamDepth;
 uniform float outage;
 uniform float emergency;
 uniform vec3 lightEvent;
@@ -110,6 +114,23 @@ float hash(vec2 p){
 }
 float glow(vec3 delta,vec3 n,float radius){
   return (.12+.88*max(dot(normalize(delta),n),0.))/(1.+dot(delta,delta)/radius);
+}
+float teammateLight(vec3 n){
+  float sum=0.;
+  for(int i=0;i<4;i++){
+    if(i>=teamCount)break;
+    vec3 delta=pos-teamPos[i].xyz;
+    float sq=dot(delta,delta);
+    if(sq>256.||sq<.005)continue;
+    vec3 ray=delta*inversesqrt(sq);
+    float alignment=dot(ray,teamAim[i]);
+    if(alignment<=.90)continue;
+    float angle=fract(atan(delta.z,delta.x+.00001)*.15915494+1.);
+    float stop=texture2D(teamDepth,vec2(angle,(float(i)+.5)/4.)).r*16.;
+    if(length(delta.xz)>stop+.13)continue;
+    sum+=teamPos[i].w*smoothstep(.90,.981,alignment)*(.29+.81*max(0.,dot(-ray,n)))/(1.+.035*sq);
+  }
+  return sum;
 }
 void main(){
   vec3 n=normalize(norm);
@@ -143,6 +164,7 @@ void main(){
   float cone=(1.-smoothstep(.20,.46,a))*.68+.32*exp(-a*a*5.);
   cone+=.035*exp(-abs(a-.315)*76.);
   float torchPower=torch*cone*max(0.,dot(n,normalize(v))) / (1.+dist*dist*.035);
+  if(teamCount>0)torchPower+=teammateLight(n);
   vec3 shade=(vec3(.158,.191,.242)+n.y*.044)*(.24+.76*mains);
   vec3 overhead=vec3(3.75-mod(x+3.75,7.5),3.4-y,mod(depth+4.,8.)-4.);
   if(lab){
@@ -281,7 +303,7 @@ const programs = new Map();
 function material(map=white) {
   if(!programs.has(map)) programs.set(map,new T.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment,
-    uniforms:{time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
+    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.}},
     extensions:{derivatives:true}
   }));
   return programs.get(map);

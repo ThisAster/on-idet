@@ -41,7 +41,7 @@ for(let i=0;i<32;i++){
   let seed=i+1;
   g=core.start(players.slice(0,1),()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296});p=g.players[0];
   // Isolate map reachability from the AI; hunt/capture have dedicated tests.
-  g.enemy.rest=1000;
+  for(const e of g.enemies)e.rest=1000;
   const tasks=mission();
   tasks.security();
   if(i%2===0)tasks.clues();
@@ -64,11 +64,11 @@ for(let i=0;i<32;i++){
 assert.equal(win,32);
 console.log({win,loss});
 g=core.start(players);p=g.players[0];
-g.enemy.rest=1000;mission().security();
+for(const e of g.enemies)e.rest=1000;mission().security();
 walkTo({x:-13.5,z:13.9});useAt(core.terminal,'monitor');assert.equal(p.cam,0);
 act(g,p,'next');assert.equal(p.cam,1);act(g,p,'use');assert.equal(p.cam,-1);
 walkTo({x:-18.75,z:11.87});useAt(core.lockers[4],'hide');assert(p.hidden>=0);
 act(g,p,'use');assert.equal(p.hidden,-1);
-g.enemy.rest=0;g.enemy.x=p.x;g.enemy.z=p.z;step(g,.05);assert.equal(p.hp,'down');
+g.enemies[0].rest=0;g.enemies[0].x=p.x;g.enemies[0].z=p.z;step(g,.05);assert.equal(p.hp,'down');
 const victim=p;p=g.players[1];walkTo(victim);useAt(victim,'revive');assert.equal(victim.hp,'up');
 console.log('rescued, CCTV, hide ok');

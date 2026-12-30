@@ -174,6 +174,7 @@ function rasterRenderer(surface){
         let cool=sky*.29;
         let spec=0;
         cone*=.36+.64*Math.abs(facing);
+        if(teamLight.count.value)cone+=teamLight.power(x,y,z,axis);
         if(kind===1){
           tint=y>1.43?0xc0ad8e:0x295a47;
           if(noise<.265)tint=0x897563;

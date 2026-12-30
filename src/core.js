@@ -137,7 +137,10 @@ function schoolCore() {
     }
   }
   prop('basin',-16,-49.33,2.9,.86);
-  for(const x of [-4.6,4.6])for(const z of [-42.8,-41.3,-39.8])prop('seats',x,z,6.45,.76);
+  // A 74 cm aisle leaves just 12 cm of clearance for the centre of an actor.
+  // Align both aisle centres with the navigation grid, shared by both seat banks.
+  const seats=[];
+  for(const x of [-4.6,4.6])for(const z of [-43,-41.5,-40])seats.push(prop('seats',x,z,6.45,.76));
   prop('costumes',-5.7,-46.58,4.1,.78,true);
   prop('costumes',5.7,-46.58,4.1,.78,true);
   prop('radio',16.5,-47.98,4.4,1.17);
@@ -271,7 +274,7 @@ function schoolCore() {
     emit(g,'unlatch',gate,null,i);
     if(!gate.label)attract(g,gate,12);
     panelCache.delete(g);
-    g.enemy.repath=0;
+    for(const m of g.enemies)m.repath=0;
   }
   // Both leaves swing away from the opener. Keep the start time on the room
   // clock so every client and the simulation use the same hinge angle.
@@ -301,17 +304,17 @@ function schoolCore() {
     const state=g.stalls[i],s=stalls[i];
     if(g.elapsed-state.at<.35)return;
     // Leave room for the returning door. Always allow the AI to open it.
-    if(state.open&&[...g.players,g.enemy].some(q=>
+    if(state.open&&[...g.players,...g.enemies].some(q=>
       (!q.hp||q.hp==='up')&&Math.abs(q.z-s.z)<.88&&Math.abs(q.x-s.x)<.36)){
       emit(g,'info',actor,actor.id,'Отойди от порога');return;
     }
-    if(!state.open&&actor!==g.enemy&&[...g.players,g.enemy].some(q=>
+    if(!state.open&&!g.enemies.includes(actor)&&[...g.players,...g.enemies].some(q=>
       (!q.hp||q.hp==='up')&&Math.abs(q.z-s.z-leaf/2)<.35&&Math.abs(q.x-s.x-s.side*leaf/2)<leaf/2+.35)){
       emit(g,'info',actor,actor.id,'Оставь место у петель');return;
     }
     state.open=!state.open;state.at=g.elapsed;panelCache.delete(g);
     emit(g,'stall',s,null,state.open);
-    if(actor!==g.enemy)distract(g,s,13);
+    if(!g.enemies.includes(actor))distract(g,s,13);
   }
   function inFrame(d,u,v,width,depth){
     return d.vertical?shape(d.x+v,d.z-u,depth,width):shape(d.x+u,d.z+v,width,depth);
@@ -356,20 +359,20 @@ function schoolCore() {
     if(previous&&g.elapsed-previous.start<swingDuration)return false;
     const normal=q=>d.vertical?q.x-d.x:q.z-d.z;
     let dir=closing?(previous?.dir||d.dir):(normal(actor)>0?-1:1);
-    const occupied=sign=>[...g.players,g.enemy].some(q=>{
+    const occupied=sign=>[...g.players,...g.enemies].some(q=>{
       if(q.hp==='dead'||q.hp==='out'||q.hidden>=0)return false;
       const u=Math.abs(d.vertical?q.z-d.z:q.x-d.x),v=normal(q)*sign;
       return v>(closing?-.44:-.39)&&u<d.hinge+.39&&Math.hypot(d.hinge-u,v)<d.leaf+.39;
     });
     if(!closing&&occupied(dir)&&!occupied(-dir))dir=-dir;
-    if(actor!==g.enemy&&occupied(dir)){
+    if(!g.enemies.includes(actor)&&occupied(dir)){
       emit(g,'info',actor,actor.id,'Освободи место для створок');return false;
     }
     (g.swings??={})[i]={dir,start:g.elapsed};
     g.open[i]=!closing;
     panelCache.delete(g);
     emit(g,'door',d,actor.id??null,i);
-    if(actor!==g.enemy)attract(g,d,14);
+    if(!g.enemies.includes(actor))attract(g,d,14);
     return true;
   }
   const steamCloud=shape(26,-26,3.8,1.8);
@@ -406,7 +409,7 @@ function schoolCore() {
     }
     return best;
   }
-  function path(a,b,g) {
+  function path(a,b,g,precise=false) {
     const start=nearest(a),finish=nearest(b);
     const obstacles=g?navigation.concat(barriers.filter((_,i)=>locked(g,i))):navigation;
     prev.fill(-1);
@@ -427,11 +430,17 @@ function schoolCore() {
     const pts=[];
     for(let n=finish;n!==start;n=prev[n])pts.push(cell(n));
     pts.reverse();
+    // When recovering from an obstructed corner, rejoin the path at the
+    // centre of a reachable cell instead of cutting across the first turn.
+    const anchor=cell(start);
+    if(precise&&dist(a,anchor)>.045&&!obstacles.some(o=>hit(a,anchor,o,.27)))pts.unshift(anchor);
     const out=[];
     let from=a;
     for(let i=0;i<pts.length;){
       let j=pts.length-1;
       while(j>i&&obstacles.some(o=>hit(from,pts[j],o,.31)))j--;
+      if(i===0&&j===0&&dist(from,anchor)>.045&&obstacles.some(o=>hit(from,pts[j],o,.27))&&
+        !obstacles.some(o=>hit(from,anchor,o,.27)))out.push(anchor);
       from=pts[j];out.push(from);i=j+1;
     }
     return out;
@@ -480,7 +489,14 @@ function schoolCore() {
   for(const rack of props.filter(o=>o.type==='coats'))site(rack.x,rack.front,1.04,3,'pocket',Math.PI);
   for(const x of [22.47,29.3])for(const z of [12.5,16.28])site(x+(x<25?1.64:-1.64),z,0,3);
   site(-5,-49,0,4);site(4,-49,0,4,'tray');site(18,-43,0,4,'drawer');site(-17,30,0,4);site(21,30,0,4,'tray');
+  const enemyCount=3,cellBoost=75;
+  const jumpDuration=.53;
+  const jumpHeight=remaining=>{
+    const f=clamp(remaining/jumpDuration,0,1);
+    return 4*.52*f*(1-f);
+  };
   const spawn=[[-16,0],[9,.3],[23,.5],[8,-9.6],[-21.5,-12],[-7,-9.6],[-30,-14],[30,-15],[0,-16]];
+  const otherSpawns=[[0,-36],[26,-36],[-26,-36],[-10,-48],[10,-48],[-30,8],[30,8]];
   const route=[[-30,-16],[-30,8],[0,8],[30,8],[30,-16],[26,-36],[10,-36],[10,-48],[-10,-48],[-10,-36],[-26,-36],[-26,-16],[0,-16],[0,1],[12,.5],[28,.5],[30,-16]];
   function stage(g){
     // Dropping and reclaiming a fuse must never undo a wave or restart a blackout.
@@ -491,7 +507,7 @@ function schoolCore() {
   }
   function newPlayer(id,name,color){
     return {id,name,color,x:(color-2)*.82,z:15.15,yaw:0,pitch:-.09,stamina:100,energy:100,
-      torch:true,hidden:-1,cam:-1,hp:'up',bleed:0,safe:0,run:false,crouch:false,jump:0,
+      torch:true,hidden:-1,cam:-1,hp:'up',bleed:0,safe:0,run:false,crouch:false,jump:0,jumpNo:0,
       moving:0,lean:0,inventory:[],equipped:null,
       tired:false,steps:0,found:0,saves:0,read:[],last:0,ack:0,
       known:[],held:0,restore:0,voice:0,voiceUntil:0,skip:false};
@@ -532,35 +548,52 @@ function schoolCore() {
       d,needed:groups.length,intro:settings.intro?30:0,photos:[],secret:false,lightsOff:false,lightsAt:blackoutDelay(d,rng),
       flickerAt:6+rng()*6,oddAt:18+rng()*16,hasKey:false,clues,found:[],unlocked:false,
       code:codeSlots.map(()=>Math.floor(rng()*10)).join(''),sequence:shuffle(['1','2','3']).join(''),sequenceRead:false,
-      enemy:{route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
-        rest:0,home:Math.floor(rng()*route.length),mode:0,smile:0,noise:null,inspect:null,warning:0,dash:0,dashAt:3,
-        nextTactic:4,quiet:0}};
+      enemies:[]};
+    const home=Math.floor(rng()*route.length);
     if(g.players.length===1)g.players[0].x=0;
     if(settings.locks===true){
       g.locks={tools:lockTools.map(()=>false),open:lockGates.map(()=>false)};
       for(const i of lockDoors)g.open[i]=false;
     }
-    const [x,z]=select(spawn.filter(([x,z])=>!overlap({x,z},.32)&&
-      (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g))));
-    Object.assign(g.enemy,{x,z});
+    const legal=([x,z])=>!overlap({x,z},.32)&&!doorPanels(g).some(o=>inside({x,z},o,.32))&&
+      (!g.locks||!lockTools.some(q=>q.room===zone({x,z})))&&
+      g.players.every(p=>dist(p,{x,z})>=15&&blocked(p,{x,z},g));
+    const first=select(spawn.filter(legal));
     g.satchel={...select(satchelSpots),owner:null};
+    const available=spawn.concat(otherSpawns).filter(legal);
+    for(let i=0;i<enemyCount;i++){
+      const [x,z]=i===0?first:select(available.filter(([x,z])=>g.enemies.every(m=>dist(m,{x,z})>=15)));
+      g.enemies.push({x,z,route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
+        rest:0,home:(home+Math.floor(i*route.length/enemyCount))%route.length,mode:0,smile:0,noise:null,inspect:null,
+        warning:0,dash:0,dashAt:3,nextTactic:4,quiet:0});
+    }
     return g;
   }
   function emit(g,type,at,id,value){
     g.events.push({s:++g.seq,type,x:at.x,z:at.z,id,value});
     if(g.events.length>20)g.events.shift();
   }
-  function attract(g,point,range,memory=7) {
-    const m=g.enemy;
-    if(dist(m,point)<range)m.noise={x:point.x,z:point.z,until:g.elapsed+memory};
+  function hear(g,m,point,memory){
+    m.noise={x:point.x,z:point.z,until:g.elapsed+memory};
   }
-  function pursuing(g){
-    const m=g.enemy;
-    return g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  function attract(g,point,range,lock=false){
+    for(const m of g.enemies){
+      const d=dist(m,point);
+      if(d<range)hear(g,m,point,lock?Math.max(7,3+1.25*d/levels[g.d].patrol):7);
+    }
   }
-  function distract(g,point,range){
-    if(pursuing(g))return;
-    attract(g,point,range*levels[g.d].hearing,Math.max(7,2+dist(g.enemy,point)/levels[g.d].patrol));
+  const pursuing=(g,m)=>g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  // A throw can outlast a chase. Remember which hunters were already in pursuit
+  // at launch, without suppressing the noise for the others.
+  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(g,m)?bits|(1<<i):bits,0);
+  function distract(g,point,range,ignore=0,muffle=false){
+    const d=levels[g.d];
+    g.enemies.forEach((m,i)=>{
+      if((ignore&(1<<i))||pursuing(g,m))return;
+      const distance=dist(m,point);
+      if(distance<range*d.hearing*(muffle&&blocked(m,point,g)?.5:1))
+        hear(g,m,point,Math.max(7,2+distance/d.patrol));
+    });
   }
   function talk(g,p,volume){
     p.voice=g.intro||g.end||!['up','down'].includes(p.hp)?0:[1,2,3].includes(volume)?volume:0;
@@ -570,8 +603,7 @@ function schoolCore() {
     const b=lockers[index];
     return {x:b.x,z:b.z+b.front*.94};
   }
-  function listen(g){
-    const m=g.enemy;
+  function listen(g,m){
     let loudest=0,source=null,at;
     for(const p of g.players){
       if(!p.voice||p.voiceUntil<g.elapsed||!['up','down'].includes(p.hp))continue;
@@ -581,7 +613,7 @@ function schoolCore() {
       if(volume>loudest){loudest=volume;source=p;at=point;}
     }
     if(!source)return;
-    attract(g,at,1000);
+    hear(g,m,at,7);
     if(source.hidden>=0&&!m.inspect?.seen){
       if(m.inspect?.index===source.hidden){
         if(m.inspect.wait>0&&g.elapsed-m.inspect.started>.6)m.inspect.force=true;
@@ -648,7 +680,7 @@ function schoolCore() {
       if(len<.001||vx*(b.x-x)+vz*(b.z-z)<=0||blocked(p,b,g))continue;
       const speed=p.run?5.4:p.crouch?1.6:3.85;
       Object.assign(b,{moving:true,at:g.elapsed,kickedUntil:g.elapsed+.23,shooter:null,
-        vx:speed*vx/len,vz:speed*vz/len,vy:speed*.31,ignore:pursuing(g)});
+        vx:speed*vx/len,vz:speed*vz/len,vy:speed*.31,ignore:ignoreMask(g)});
       ballImpact(g,b,speed*.62,'kick');
     }
     const distance=dist(p,before);
@@ -658,7 +690,7 @@ function schoolCore() {
       p.last=p.steps;
       const water=p.z>26,grate=p.run&&p.x>23&&p.z<-18&&p.z>-34;
       if(water||grate||p.run)attract(g,p,grate?29:water?(p.crouch?8:21):17);
-      if(grate||water)emit(g,water?'splash':'metal',p);
+      if(grate||water)emit(g,water?'splash':'metal',p,p.id);
     }
   }
   function nearbyZone(p){
@@ -799,7 +831,7 @@ function schoolCore() {
     if(kind==='fuse'){g.count--;g.looseFuses++;}
     if(kind==='photo')g.photos.splice(g.photos.indexOf(item.photo),1);
     const point=thrown?{x:p.x,z:p.z}:dropSpot(g,p);
-    const o={...point,item,at:g.elapsed,yaw:p.yaw,fromX:p.x,fromZ:p.z,ignore:pursuing(g)};
+    const o={...point,item,at:g.elapsed,yaw:p.yaw,fromX:p.x,fromZ:p.z,ignore:ignoreMask(g)};
     if(thrown){
       o.thrown=true;
       const angle=clamp(p.pitch+.32,-1.34,1.43),speed=8.75*Math.cos(angle);
@@ -824,7 +856,7 @@ function schoolCore() {
   // There is one basketball per room. It lives either here or in exactly
   // one inventory. Throws, rebounds and scores run on the room clock.
   const gravity=9.81;
-  const eyeY=p=>floorY(p)+(p.crouch?1.05:1.595)+.52*Math.sin(p.jump*5.93);
+  const eyeY=p=>floorY(p)+(p.crouch?1.05:1.595)+jumpHeight(p.jump);
   function aimingAtHoop(p){
     const range=dist(p,hoop);
     if(p.z<hoop.z+.6||range<1.05||range>6)return false;
@@ -837,7 +869,7 @@ function schoolCore() {
   function launchBall(g,p,shoot){
     const sx=-Math.sin(p.yaw),sz=-Math.cos(p.yaw);
     const b=g.ball={x:p.x,y:eyeY(p)-(shoot?.12:.36),z:p.z,at:g.elapsed,
-      moving:true,shooter:shoot?p.id:null,ignore:pursuing(g)};
+      moving:true,shooter:shoot?p.id:null,ignore:ignoreMask(g)};
     // Keep the release on this side of even a thin door.
     const hand={x:p.x+.42*sx+.12*sz,z:p.z+.42*sz-.12*sx};
     if(!solid.some(o=>hit(p,hand,o,ballRadius))&&!doorPanels(g).some(o=>hit(p,hand,o,ballRadius))){
@@ -861,7 +893,7 @@ function schoolCore() {
     b.soundAt=g.elapsed+.07;
     emit(g,'bounce',b,null,{kind,strength:Math.min(1,speed/5)});
     const radius=kind==='rim'?24:Math.min(19,3+2.6*speed);
-    if(!b.ignore)distract(g,b,radius);
+    distract(g,b,radius,b.ignore);
   }
   function rebound(g,b,nx,ny,nz,elasticity,kind){
     const incoming=-(nx*b.vx+ny*b.vy+nz*b.vz);
@@ -904,7 +936,7 @@ function schoolCore() {
     emit(g,'basket',hoop,b.shooter,++g.baskets);
     // The hanging net brakes a made shot. A rebound cannot score twice.
     b.shooter=null;b.vx*=.08;b.vz*=.08;b.vy*=.65;
-    if(!b.ignore)distract(g,hoop,9);
+    distract(g,hoop,9,b.ignore);
   }
   function stepBall(g,dt){
     const b=g.ball;
@@ -939,7 +971,7 @@ function schoolCore() {
     if(!g.ball?.moving||delay<=0)return g.ball;
     // Extrapolate between network packets on a copy. No speculative basket,
     // sound or change of AI target is allowed back into the real round.
-    const sample={...g,ball:{...g.ball},events:[],enemy:{...g.enemy}};
+    const sample={...g,ball:{...g.ball},events:[],enemies:[]};
     stepBall(sample,Math.min(.12,delay));
     return sample.ball;
   }
@@ -948,7 +980,7 @@ function schoolCore() {
     const sound=kind==='prop'?finds[id].type:kind;
     const range=treasures[sound]?.[1]??({photo:5,pig:9,cutter:28,cell:17,fuse:19}[kind]||16);
     emit(g,'drop',o,null,sound);
-    if(!o.ignore)distract(g,o,o.thrown?range:Math.min(range*.55,kind==='cutter'?17:9));
+    distract(g,o,o.thrown?range:Math.min(range*.55,kind==='cutter'?17:9),o.ignore);
   }
   function fly(g,o,dt){
     const b=o.air,steps=Math.ceil(dt*60),h=dt/steps,panels=doorPanels(g);
@@ -976,7 +1008,7 @@ function schoolCore() {
       // Remember a loud lock long enough to cross the corridor at patrol speed.
       // Seeing a player or hearing something new can still interrupt the search.
       const d=levels[g.d];
-      attract(g,f,28*d.hearing,Math.max(7,3+1.25*dist(g.enemy,f)/d.patrol));
+      attract(g,f,28*d.hearing,true);
     });
     for(const o of g.drops){
       if(o.air)fly(g,o,g.elapsed-prev);
@@ -985,7 +1017,7 @@ function schoolCore() {
   }
   function seesPig(g,p){
     if(!handsFree(p)||dist(p,pig)>2.35)return false;
-    const dx=pig.x-p.x,dz=pig.z-p.z,dy=pig.y-(p.crouch?1.05:1.595)-.52*Math.sin(p.jump*5.93);
+    const dx=pig.x-p.x,dz=pig.z-p.z,dy=pig.y-(p.crouch?1.05:1.595)-jumpHeight(p.jump);
     const facing=dy*Math.sin(p.pitch)-(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))*Math.cos(p.pitch);
     return facing>.943*Math.hypot(dx,dy,dz)&&!blocked(p,pig,g);
   }
@@ -1011,7 +1043,7 @@ function schoolCore() {
     toy.press=g.elapsed;
     emit(g,'squeak',p,p.id,toy.count++%3);
     // Only the deliberate squeak makes noise, never the automatic inspection.
-    distract(g,p,10*(blocked(g.enemy,p,g)?.5:1));
+    distract(g,p,10,0,true);
   }
   function prompt(g,p){
     if(!p||g.intro||g.end||p.hp!=='up')return null;
@@ -1146,7 +1178,7 @@ function schoolCore() {
   }
   function alertPanel(g){
     if(g.power)return;
-    g.enemy.checkPanel=true;g.enemy.repath=0;
+    for(const m of g.enemies){m.checkPanel=true;m.repath=0;}
     emit(g,'click',breaker);
   }
   function advance(g,p,before){
@@ -1168,10 +1200,10 @@ function schoolCore() {
       -((point.x-eye.x)*Math.sin(p.yaw)+(point.z-eye.z)*Math.cos(p.yaw))>len*.945&&
       Math.abs(p.pitch)<.57&&!blocked(eye,point,g);
   }
-  function canSee(g,p){
+  function canSee(g,m,p){
     if(p.hp!=='up'||p.hidden>=0||p.safe>0)return false;
     const range=p.crouch&&!p.torch?5:12+stage(g)*3;
-    const visible=q=>dist(g.enemy,q)<range&&!blocked(g.enemy,q,g);
+    const visible=q=>dist(m,q)<range&&!blocked(m,q,g);
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
   function act(g,p,key) {
@@ -1224,8 +1256,7 @@ function schoolCore() {
       }
       p.energy-=25;p.pulseReady=g.elapsed+30;p.pulseUntil=g.elapsed+.19;
       if(!p.energy)p.torch=false;
-      const m=g.enemy;
-      if(!(m.immune>g.elapsed)&&illuminated(g,p,m)){
+      for(const m of g.enemies)if(!(m.immune>g.elapsed)&&illuminated(g,p,m)){
         m.rest=Math.max(m.rest,1);m.immune=g.elapsed+8;m.warning=0;m.dash=0;
       }
       emit(g,'pulse',p,p.id);
@@ -1236,10 +1267,10 @@ function schoolCore() {
       if(p.energy>=99.9||!takeOne(p,'cell')){
         emit(g,'info',p,p.id,amount(p,'cell')?'Заряд полный':'Нет запасных батареек');return;
       }
-      p.energy=Math.min(100,p.energy+50);p.torch=true;emit(g,'cell',p,p.id);return;
+      p.energy=Math.min(100,p.energy+cellBoost);p.torch=true;emit(g,'cell',p,p.id);return;
     }
     if(key==='jump'&&p.hidden<0&&p.cam<0&&p.jump<=0){
-      p.jump=.53;attract(g,p,11);return;
+      p.jump=jumpDuration;p.jumpNo++;p.lean=0;attract(g,p,11);return;
     }
     if(key!=='use'&&!/^pin[0-9]{3,4}$/.test(key))return;
     const choice=prompt(g,p);
@@ -1312,7 +1343,7 @@ function schoolCore() {
         break;
       case 'hide':
         if(g.players.some(q=>q.hidden===i)){info('В шкафу уже прячутся');break;}
-        if(canSee(g,p))g.enemy.inspect={index:i,seen:true,wait:0};
+        for(const m of g.enemies)if(canSee(g,m,p))m.inspect={index:i,seen:true,wait:0};
         p.torch=false;p.pulseUntil=0;
         p.run=false;p.moving=0;p.jump=0;p.hidden=i;emit(g,'hide',p,p.id);break;
       case 'tool':{
@@ -1342,7 +1373,8 @@ function schoolCore() {
           break;
         }
         deposit(g,'fuse');
-        g.power=true;g.lightsOff=false;g.enemy.checkPanel=false;g.enemy.route=[];g.enemy.repath=0;
+        g.power=true;g.lightsOff=false;
+        for(const m of g.enemies){m.checkPanel=false;m.route=[];m.repath=0;}
         emit(g,'alarm',p);break;
       case 'exit':
         if(g.power){p.hp='out';spill(g,p);emit(g,'escape',p,p.id,p.name);}
@@ -1359,28 +1391,32 @@ function schoolCore() {
     g.end=escaped?'won':'lost';
     g.ending=!escaped?'lost':g.secret&&g.photos.length===7?'secret':escaped<g.players.length?'left':'escape';
   }
-  function catchPlayer(g,victim){
-    const m=g.enemy;
-    Object.assign(victim,{hp:'down',bleed:levels[g.d].save,cam:-1,hidden:-1,run:false,restore:0});
+  function catchPlayer(g,m,victim){
+    Object.assign(victim,{hp:'down',bleed:levels[g.d].save,cam:-1,hidden:-1,run:false,restore:0,jump:0});
     Object.assign(m,{rest:1.1,retreatUntil:g.elapsed+7,target:null,seen:0,noise:null,inspect:null,
       goal:null,warning:0,dash:0,home:(m.home+2)%route.length});
     emit(g,'caught',victim,victim.id,victim.name);
   }
-  function speed(g,hunt){
+  function speed(g,hunt,m=g.enemies[0]){
     const d=levels[g.d];
-    return g.enemy.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
+    return m.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
   }
-  function drive(g,goal,dt,pace){
-    const m=g.enemy;
-    if(m.repath<=0||!m.goal||dist(m.goal,goal)>1.65){
-      m.goal={x:goal.x,z:goal.z};
-      m.route=path(m,goal,g);m.repath=.47;
-    }
+  function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
     const direct=!(inAisle&&openStalls.some(o=>hit(m,goal,o,.31)))&&!solid.some(o=>hit(m,goal,o,.3))&&!doorPanels(g).some(o=>!o.closed&&hit(m,goal,o,.3))&&
       !barriers.some((o,i)=>locked(g,i)&&hit(m,goal,o,.3));
+    if(m.repath<=0||!m.goal||dist(m.goal,goal)>1.65||(!direct&&m.direct)){
+      m.goal={x:goal.x,z:goal.z};
+      m.route=direct?[]:path(m,goal,g,!!m.stalled);
+      m.repath=.47;
+    }
+    m.direct=direct;
     const target=direct?goal:m.route[0];
-    if(!target){m.repath=0;return;}
+    if(!target){
+      // If the target is behind a lock, a patrol must not wait there forever.
+      if(m.state==='patrol'){m.home=(m.home+1)%route.length;m.repath=0;}
+      return;
+    }
     const len=dist(m,target);
     const ratio=Math.min(1,dt*pace/Math.max(len,.001));
     const next={x:m.x+(target.x-m.x)*ratio,z:m.z+(target.z-m.z)*ratio};
@@ -1396,18 +1432,35 @@ function schoolCore() {
     if(shut){
       swingStall(g,shut.stall,m);m.rest=.47;m.dash=m.warning=0;return;
     }
-    if(!overlap(next,.275)&&!doorPanels(g).some(o=>inside(next,o,.28)))Object.assign(m,next);
-    else {m.repath=0;m.dash=0;}
-    if(!direct&&len<(inAisle?pace*dt+.001:.18))m.route.shift();
+    const fits=q=>!overlap(q,.275)&&!doorPanels(g).some(o=>inside(q,o,.28));
+    if(fits(next)){
+      Object.assign(m,next);m.stalled=0;
+      // Consume a waypoint only once we actually get there. Even 10 cm too
+      // early can put the next segment through a seat back or a door frame.
+      if(!direct&&len<=pace*dt+.0001)m.route.shift();
+    }else{
+      m.repath=0;m.dash=0;m.stalled=(m.stalled||0)+dt;
+      const side={x:next.x,z:m.z},forward={x:m.x,z:next.z};
+      if(Math.abs(next.x-m.x)>.001&&fits(side))m.x=next.x;
+      else if(Math.abs(next.z-m.z)>.001&&fits(forward))m.z=next.z;
+      else if(m.stalled>.35){
+        // Back out of a tight spot on the same side of any wall. This also
+        // handles a locker leaf swinging out while the hunter is passing.
+        const q=cell(nearest(m)),d=dist(m,q);
+        const step=Math.min(1,pace*dt/Math.max(.001,d));
+        const back={x:m.x+(q.x-m.x)*step,z:m.z+(q.z-m.z)*step};
+        if(fits(back)&&!solid.some(o=>hit(m,q,o,.27)))Object.assign(m,back);
+      }
+    }
   }
-  function ai(g,dt) {
-    const m=g.enemy,d=levels[g.d],time=g.elapsed,level=stage(g);
+  function ai(g,m,dt) {
+    const d=levels[g.d],time=g.elapsed,level=stage(g);
     m.rest-=dt;m.repath-=dt;
-    listen(g);
+    listen(g,m);
     if(m.rest>0)return;
     const live=g.players.filter(p=>p.hp==='up'&&p.hidden<0&&p.safe<=0).sort((a,b)=>dist(a,m)-dist(b,m));
     const retreat=m.retreatUntil>time&&!g.power;
-    const target=retreat?null:live.find(p=>canSee(g,p));
+    const target=retreat?null:live.find(p=>canSee(g,m,p));
     let goal=null;
     if(target){
       if(m.target!==target.id){
@@ -1430,7 +1483,7 @@ function schoolCore() {
             if(s.seen||s.force){
               const q=g.players.find(p=>p.hp==='up'&&p.hidden===s.index);
               g.openLocker={index:s.index,start:time};emit(g,'clank',front);
-              if(q)catchPlayer(g,q);
+              if(q)catchPlayer(g,m,q);
             }
             m.inspect=null;m.noise=null;m.rest=.58;return;
           }
@@ -1486,9 +1539,9 @@ function schoolCore() {
       m.warning=.85;m.dashTarget=target.id;emit(g,'rush',m);
     }
     if(!(m.watch>time&&target&&dist(m,target)>5)&&!m.inspect?.wait)
-      drive(g,goal,dt,speed(g,!!target));
-    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!panes.some(o=>hit(m,p,o)));
-    if(victim)catchPlayer(g,victim);
+      drive(g,m,goal,dt,speed(g,!!target,m));
+    const victim=!retreat&&live.find(p=>dist(m,p)<1.02&&!blocked(m,p,g)&&!solid.some(o=>hit(m,p,o)));
+    if(victim)catchPlayer(g,m,victim);
   }
   function step(g,dt){
     if(g.end)return;
@@ -1503,8 +1556,8 @@ function schoolCore() {
     if(!g.power&&!g.lightsOff&&stage(g)<4){
       if(g.elapsed>=g.lightsAt)cutLights(g,breaker);
       else if(g.elapsed>=g.flickerAt){
-        const m=g.enemy,near=g.players.find(p=>dist(m,p)<12);
-        const here=near&&Math.random()<.65?near:g.players[Math.floor(Math.random()*g.players.length)]||m;
+        const near=g.players.find(p=>g.enemies.some(m=>dist(m,p)<12));
+        const here=near&&Math.random()<.65?near:g.players[Math.floor(Math.random()*g.players.length)]||g.enemies[0];
         g.flicker={x:here.x,z:here.z,start:g.elapsed,count:Math.random()<.55?1:3};
         g.flickerAt=g.elapsed+7+Math.random()*12;emit(g,'buzz',here);
       }
@@ -1514,7 +1567,7 @@ function schoolCore() {
       if(!player){finish(g);return;}
       if(event<.23){
         const i=doors.findIndex((o,i)=>!g.open[i]&&!locked(g,doorGate[i])&&dist(player,o)<10&&dist(player,o)>2);
-        if(i>=0)toggleDoor(g,i,g.enemy);
+        if(i>=0)toggleDoor(g,i,g.enemies[0]);
         else emit(g,'phone',{x:-30.7,z:-40.2});
       }else if(event<.48){
         const empty=lockers.filter((_,i)=>!g.players.some(p=>p.hidden===i));
@@ -1572,10 +1625,11 @@ function schoolCore() {
         if(!overlap(point,.3)&&!blocked(victim,point,g))g.ghost=point;
       }
     }
-    ai(g,dt);finish(g);
+    for(const m of g.enemies)ai(g,m,dt);
+    finish(g);
   }
-  return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,props,lockers,control,exit,terminal,notes,palette,symbols,
-    levels,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
+  return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,vision,props,lockers,control,exit,terminal,notes,palette,symbols,
+    levels,enemyCount,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,eyes,

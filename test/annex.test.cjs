@@ -107,13 +107,13 @@ test('The hunter reaches the breaker from behind the curtain and below the stock
   for(const spawn of [at(0,-48),at(25,30)]){
     const g=core.start([{id:1,name:'a',color:0}],()=>.36,{d:3});
     g.players[0].hidden=4;
-    Object.assign(g.enemy,spawn,{nextTactic:Infinity,checkPanel:true});
-    for(let i=0;i<1300&&g.enemy.checkPanel;i++){
+    Object.assign(g.enemies[0],spawn,{nextTactic:Infinity,checkPanel:true});
+    for(let i=0;i<1300&&g.enemies[0].checkPanel;i++){
       core.step(g,.05);
-      assert(!core.overlap(g.enemy,.26));
+      assert(!core.overlap(g.enemies[0],.26));
     }
-    assert(!g.enemy.checkPanel);
-    assert(core.dist(g.enemy,core.breaker)<1.2);
+    assert(!g.enemies[0].checkPanel);
+    assert(core.dist(g.enemies[0],core.breaker)<1.2);
   }
 });
 

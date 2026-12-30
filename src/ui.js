@@ -148,9 +148,9 @@ function setRules(){
   const update=changed=>{
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
-    $('difficultyHelp').textContent=['Шаги слышны всегда, без рывков.','Равиль может поджидать за углом.','Засады и короткие рывки.','В финале Равиль быстрее бегущего игрока.'][d]+
+    $('difficultyHelp').textContent='В школе три Равиля. '+['Шаги слышны всегда, без рывков.','Могут поджидать за углом.','Засады и короткие рывки.','В финале догоняют даже бегущего игрока.'][d]+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
-      ' · Мест '+level.capacity+' · Запас батареек '+level.cells;
+      ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';
     if(!changed)return;
     if(network)network.pendingSettings={d,locks};
     else {Object.assign(options,{d,locks});save();}
