@@ -822,11 +822,23 @@ function animateLights(g,roomTime,flickerAllowed){
       lamp=phase<1?first:along[Math.floor(phase)-1]||first;
     }
   }
-  const fade=lamp ? .88*Math.sin(PI*phase)**2 : 0;
+  const z=g.zasvet,age=roomTime-z?.since;
+  const cut=flickerAllowed&&z?.phase==='transform'&&age>1.01&&age<1.53;
+  const trail=flickerAllowed?g.trail:null;
+  if(cut||trail?.length){
+    const from=cut?z:trail[trail.length-1];
+    let best=6;
+    for(const s of lamps){
+      const d=dist(s.position,from);
+      if(d<best){best=d;lamp=s;}
+    }
+  }
+  const fade=lamp&&(cut||trail?.length)?(cut?Math.sin(PI*(age-1.01)/.52):clamp(trail.at(-1).until-roomTime,0,1)):lamp ? .88*Math.sin(PI*phase)**2 : 0;
   lightEvent.value.set(lamp?.position.x||0,lamp?.position.z||0,fade);
   for(const s of lamps){
     s.userData.original??=s.material.opacity;
-    s.material.opacity=s.userData.original*(1-outage.value)*(s===lamp?1-fade:1);
+    const dark=trail?.some(p=>p.until>roomTime&&dist(p,s.position)<3.5);
+    s.material.opacity=s.userData.original*(1-outage.value)*(dark?0:s===lamp?1-fade:1);
     s.visible=s.material.opacity>.01&&!!bulbPower(s.position.x,s.position.z);
   }
 }

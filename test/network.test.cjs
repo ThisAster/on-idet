@@ -16,6 +16,14 @@ async function check(){
   assert(response.ok);assert.equal(response.headers.get('content-encoding'),'gzip');
   assert.equal(await response.text(),fs.readFileSync(path.join(folder,'docs','index.html'),'utf8'));
   assert.equal((await fetch(origin+'/server.cjs')).status,404);
+  const track=fs.readFileSync(path.join(folder,'docs','credits.mp3'));
+  const info=await fetch(origin+'/credits.mp3',{method:'HEAD'});
+  assert.equal(info.headers.get('content-type'),'audio/mpeg');
+  assert.equal(+info.headers.get('content-length'),track.length);
+  const seek=await fetch(origin+'/credits.mp3',{headers:{Range:'bytes=4300-4800'}});
+  assert.equal(seek.status,206);assert.equal(seek.headers.get('content-range'),'bytes 4300-4800/'+track.length);
+  assert.deepEqual(Buffer.from(await seek.arrayBuffer()),track.subarray(4300,4801));
+  assert.equal((await fetch(origin+'/credits.mp3',{headers:{Range:'bytes=999999999-'}})).status,416);
   const health=await (await fetch(origin+'/health')).json();
   assert(health.ok);assert.match(health.build,/^[a-f0-9]{8}$/);
   const page=fs.readFileSync(path.join(folder,'docs','index.html'));
@@ -112,5 +120,24 @@ async function check(){
   for(const c of list)c.net.ws.close();
   assert((await fallback.send('join',{code})).error);
   console.log('OK: HTTP fallback, 5 players, invitations, room removal');
+  const nightmare=Array.from({length:5},()=>makeClient(true));
+  const owner=nightmare[0],room=await owner.send('create');
+  for(const other of nightmare.slice(1))await other.send('join',{code:room.code});
+  const config=await owner.send('sync',{settings:{d:3,locks:true}});
+  for(const guest of nightmare.slice(1))await guest.send('ready',{ready:true,version:config.version});
+  const round=await owner.send('start');
+  for(const c of nightmare){
+    const {game}=await c.send('sync',{round:1,inputs:[[1,'skip']]});
+    assert.equal(game.enemies.length,3);assert.deepEqual(game.zasvet,round.game.zasvet);
+    assert(!game.hunt&&!game.results&&!game.zasvet.route);
+  }
+  await pause(240);
+  const loaded=await Promise.all(nightmare.map(c=>c.send('sync',{round:1,inputs:[[2,.03,1,0,0,0,0,0]]})));
+  for(const {game,id} of loaded){
+    assert.equal(game.d,3);assert(game.zasvet&&game.elapsed>0);
+    assert.equal(game.players.find(p=>p.id===id).ack,2);
+  }
+  for(const c of nightmare){await c.send('leave');c.net.ws.close();}
+  console.log('Nightmare roster, doors and player sync on five sockets OK');
 }
 check().catch(err=>{process.exitCode=1;console.error(err);}).finally(()=>{clearTimeout(maxTime);server.kill();});

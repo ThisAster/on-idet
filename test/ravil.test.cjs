@@ -18,7 +18,7 @@ function setup(gl){
     light:{value:1},white:new T.Texture(),vertex:'',fragment:'',behindWall:()=>false,
     expression:{grinMap:{value:pictures[1]}}};
   const ravil=Function(...Object.keys(deps),source+'\nreturn ravil;')(...Object.values(deps));
-  const game=core.start([{id:1,name:'P',color:0}],()=>.36);
+  const game=core.start([0,1,2].map(color=>({id:color+1,name:'P',color})),()=>.36);
   game.elapsed=1.46;
   game.enemies.forEach((m,i)=>Object.assign(m,{x:(i-1)*2.1,z:11.91,smile:i?0:.8}));
   const actors=scene.children.map(root=>{

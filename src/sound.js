@@ -225,6 +225,23 @@ function playEventSound(e,me,g){
     effect(1216,750,.07,.111,at,delay+.04);
   };
   switch(e.type){
+    case 'zCrack':case 'zDrop':case 'zFree':
+      noise(8100,900,.31,.26);
+      for(let i=0;i<6;i++)effect(3200+119*i,1820-96*i,.24+i*.04,.051,at,i*.039);
+      break;
+    case 'zWake':case 'zClimb':
+      noise(710,4280,.91,.19);
+      effect(151,643,.77,.13,at,0,'triangle');
+      effect(2510,2380,.65,.044,at,.24);
+      break;
+    case 'zDoor':case 'zLand':case 'zRun':case 'zImpact':
+      noise(1230,76,.27,.39);
+      effect(164,38,.44,.49,at);
+      if(e.type==='zDoor')bang(at);
+      if(e.type==='zImpact'&&e.id===me?.id&&!e.value)effect(3060,2560,g.d===3?5:3,.048);
+      break;
+    case 'zGrab':case 'zThrow':
+      noise(243,1820,.28,.32);effect(243,65,.4,.18,at,0,'triangle');break;
     case 'flush':snap();flushSound(e);break;
     case 'stall':
       snap();effect(e.value?338:211,e.value?174:462,.42,.078,e,.067,'triangle');
@@ -363,9 +380,20 @@ let lastBeat=0,lastAlarm=0,lastBreath=0,nextDrop=0;
 const thumps=[];
 const leakyTap={x:-16,z:-49.33};
 const footMarks=new Map();
+let nextPalm=0;
 function mixAudio(game,me){
   if(!ctx)return;
   const time=game.elapsed;
+  const z=game.zasvet;
+  if(z&&time>nextPalm&&dist(camera.position,z)<23&&['patrol','chase','rise','ceiling','flee'].includes(z.phase)){
+    const high=z.ceiling>.1;
+    if(z.phase==='patrol'){foot(z,.63);foot({x:z.x+.52,z:z.z-.23},.39);}
+    else{
+      effect(128,39,.2,.26,z);effect(high?2700:790,110,.18,.16,z,0,'noise');
+      if(high)effect(1911,1080,.16,.058,z,.03,'triangle');
+    }
+    nextPalm=time+(z.phase==='patrol'?.46:.195);
+  }
   if(time>nextDrop&&Math.hypot(camera.position.x-leakyTap.x,camera.position.z-leakyTap.z)<14){
     const hz=550+400*rnd();
     effect(hz,hz*2,.087,.134,leakyTap);
@@ -409,5 +437,5 @@ function mixAudio(game,me){
   }
 }
 function resetMix(){
-  lastBeat=lastAlarm=lastBreath=nextDrop=0;thumps.length=0;footMarks.clear();
+  lastBeat=lastAlarm=lastBreath=nextDrop=nextPalm=0;thumps.length=0;footMarks.clear();
 }

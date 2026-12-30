@@ -20,7 +20,7 @@ test('Three hunters independently select, chase and catch three different runner
 });
 
 test('Flash stuns only the hunters in the beam, each has its own cooldown',()=>{
-  const g=start(1),p=g.players[0];
+  const g=start(3),p=g.players[0];
   Object.assign(p,{x:0,z:14,yaw:0,pitch:0});
   for(const [i,m] of g.enemies.entries())Object.assign(m,{x:[-.7,.7,0][i],z:i===2?16:10});
   core.act(g,p,'pulse');

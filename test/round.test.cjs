@@ -77,11 +77,14 @@ test('fresh maps distribute items and start the hunter out of sight at all four 
   for(let seed=1;seed<=80;seed++){
     const g=fresh({d:seed%4},seed%5+1,seed*7919);
     starts.add(g.enemies[0].x+','+g.enemies[0].z);
-    assert.equal(g.enemies.length,3);
-    for(const m of g.enemies){
+    const group=core.roster(g.d,g.players.length);
+    assert.equal(g.enemies.length,group.ravils);
+    assert.equal(!!g.zasvet,group.zasvet);
+    const all=g.enemies.concat(g.zasvet||[]);
+    for(const m of all){
       assert(!core.overlap(m,.31));
       for(const p of g.players)assert(core.dist(p,m)>=15&&core.blocked(p,m,g));
-      for(const other of g.enemies)if(other!==m)assert(core.dist(m,other)>=15);
+      for(const other of all)if(other!==m)assert(core.dist(m,other)>=15);
     }
     const fuses=g.items.filter(o=>o.kind==='fuse');
     assert.equal(fuses.length,5);
@@ -142,12 +145,12 @@ test('blackout interruption, 2 second restoration, global click, fourth fuse and
     const hold=frames=>{
       for(let i=0;i<frames;i++){core.walk(g,p,[0,0,p.yaw,0,0,0,1],.05);core.step(g,.05);}
     };
-    g.enemies[0].checkPanel=false;
+    for(const m of g.enemies)m.checkPanel=false;
     hold(25);assert(p.restore>1&&g.lightsOff);
     core.walk(g,p,[0,0,p.yaw,0,0,0,0],.05);core.step(g,.05);
     assert.equal(p.restore,0);assert.equal(g.enemies[0].checkPanel,false);
     hold(39);assert(g.lightsOff);
-    hold(2);assert(!g.lightsOff);assert(g.enemies[0].checkPanel);
+    hold(2);assert(!g.lightsOff);assert.equal(g.enemies.filter(m=>m.checkPanel).length,1);
     assert(g.lightsAt-g.elapsed>119&&g.lightsAt-g.elapsed<=240);
   }
   const fuses=g.items.filter(o=>o.kind==='fuse');

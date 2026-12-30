@@ -48,11 +48,32 @@ function replyJSON(res,data,status=200){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
 }
+// Stream the submitted song only at the end of a round. Chromium also
+// seeks using byte ranges. Avoid caching a second copy in the Node heap.
+const soundtrack=path.join(__dirname,'docs','credits.mp3');
+function serveSong(req,res){
+  const size=fs.statSync(soundtrack).size;
+  const range=req.headers.range;
+  const match=range&&/^bytes=(\d*)-(\d*)$/.exec(range);
+  const start=match?(match[1]?Number(match[1]):Math.max(0,size-Number(match[2]))):0;
+  const end=match?.[1]&&match[2]?Math.min(size-1,Number(match[2])):size-1;
+  if(range&&(!match||start>end||start>=size)){
+    res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();
+  }
+  if(match)res.setHeader('Content-Range','bytes '+start+'-'+end+'/'+size);
+  res.writeHead(match?206:200,{'Content-Type':'audio/mpeg','Content-Length':end-start+1,
+    'Accept-Ranges':'bytes','Cache-Control':'no-cache'});
+  if(req.method==='HEAD')return res.end();
+  const stream=fs.createReadStream(soundtrack,{start,end});
+  res.on('close',()=>stream.destroy());
+  stream.on('error',()=>res.destroy()).pipe(res);
+}
 const server=http.createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
   try{
     const route=req.url.split('?')[0];
     res.setHeader('X-Content-Type-Options','nosniff');
     if(req.method==='GET'||req.method==='HEAD'){
+      if(route==='/credits.mp3')return serveSong(req,res);
       if(route==='/health')return replyJSON(res,{ok:true,build,htmlSha256});
       if(route==='/'||route==='/index.html'){
         const compressed=/\bgzip\b/i.test(req.headers['accept-encoding']||'');

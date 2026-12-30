@@ -5,6 +5,7 @@ const core=require('../src/core.js')();
 const team=Array.from({length:5},(_,i)=>({id:i+1,name:'P'+(i+1),color:i}));
 function start(d=1,n=1){
   const g=core.start(team.slice(0,n),()=>.36,{d});
+  delete g.zasvet;
   // Measure one pursuit in isolation. Simultaneous pursuits have their own tests.
   for(const other of g.enemies.slice(1))other.rest=1000;
   return g;
@@ -47,7 +48,7 @@ test('charge, light cutoff, first pursuit at zero fuses and bleedout by difficul
     const g=corridor(d,2),p=g.players[0],friend=g.players[1],m=g.enemies[0];
     const [min,max]=[[240,360],[120,240],[90,120],[60,90]][d];
     assert(g.lightsAt>=min&&g.lightsAt<=max);
-    const charge=[240,180,120,90][d],save=[45,32,25,20][d];
+    const charge=[240,180,120,90][d],save=[45,35,30,25][d];
     friend.torch=false;ticks(g,20);
     assert.equal(m.target,p.id);assert.equal(friend.energy,100);
     close(p.energy,100-100/charge);close(m.smile,1/1.2);

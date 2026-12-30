@@ -11,7 +11,7 @@ function meterValue(id,value){
   if(el.value!==rounded)el.value=rounded;
 }
 const screenEl=$('screen'),panelEl=$('panel');
-const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,d:1,locks:false};
+const prefs={sensitivity:50,volume:54,fov:68,quality:'auto',name:'',color:0,flicker:true,music:true,d:1,locks:false};
 let options={...prefs};
 try{Object.assign(options,JSON.parse(localStorage.getItem('school-v1')||'{}'));}catch{}
 options.glitch??=options.flicker!==false&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -152,6 +152,7 @@ function button(action,title,primary=false){
 }
 const tag=text=>'<div class="tag">'+text+'</div>';
 function display(mode,html){
+  if(typeof credits!=='undefined'&&mode!=='credits'&&mode!=='result')credits.close();
   clearTimeout(lockTimer);lockTimer=null;
   screenName=mode;screenEl.hidden=false;
   screenEl.className=mode==='main'?'title':mode==='capture'?'capture':'';
@@ -183,7 +184,9 @@ function setRules(){
   const update=changed=>{
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
-    $('difficultyHelp').textContent='В школе три Равиля. '+['Шаги слышны всегда, без рывков.','Могут поджидать за углом.','Засады и короткие рывки.','В финале догоняют даже бегущего игрока.'][d]+
+    const group=core.roster(d,network?.members.length||1);
+    $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет замечает свет, ползает по потолку и хватает игроков.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет ломает двери.'][d]+
+      (group.zasvet&&network?' При захвате свети Засвету в очки. У тебя 2 секунды.':'')+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
       ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';
     if(!changed)return;
@@ -246,7 +249,7 @@ function settings(){
   }
   display('settings',html+'<label class="formrow">Графика<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="eco">Экономная</option></select></label>'+
     '<label class="formrow">Мерцание ламп<input type="checkbox" id="flicker"'+(options.flicker?' checked':'')+'></label>'+
-    '<label class="formrow">Помехи на лицах Равиля<input type="checkbox" id="glitch"'+(options.glitch?' checked':'')+'></label>'+
+    '<label class="formrow">Помехи на лицах врагов<input type="checkbox" id="glitch"'+(options.glitch?' checked':'')+'></label>'+
     '<p class="foot">Tab — инвентарь · 1–9 — достать · 0 — убрать · X — положить рядом · E — подобрать или применить у двери. Один школьный ранец на команду даёт владельцу два места. U — снять ранец.</p>'+
     '<p class="foot">Удерживай 8 и выбери находку мышью или колёсиком. Отпусти 8, чтобы взять её в руку. Колёсико меняет находки в руке. ЛКМ или Q — бросить. На E можно открыть кабинку и смыть воду. Шум отвлекает Равиля до начала погони.</p>'+
     '<p class="foot">У края стены зажми колёсико мыши, чтобы выглянуть. Для выбора стороны удерживай колёсико или Alt вместе с A / D. Равиль может заметить твою голову. Свинка · G — убрать или достать · I — рассмотреть · ЛКМ или R — сжать.</p>'+
@@ -296,7 +299,7 @@ function lobby(){
   setRules();voice.panel();
   if(host&&!ready)panelEl.querySelector('[data-do=start]').disabled=true;
 }
-function finishScreen(){
+function resultMarkup(){
   const g=gameState;
   const escaped=g.players.filter(p=>p.hp==='out').length;
   const [title,story]={
@@ -305,16 +308,14 @@ function finishScreen(){
     secret:['Последняя фотография','23:48. Стрелка сдвинулась. Больше никто не ждёт у сцены.'],
     lost:['Вечный урок','23:47. В журнале появились новые имена.']
   }[g.ending];
-  const host=network?.members[0].id===myId;
-  display('result',tag('Звонок окончен　 /　 '+timeText(g.elapsed))+'<h2>'+title+'</h2><p>'+story+'</p>'+
+  return tag('Звонок окончен　 /　 '+timeText(g.elapsed))+'<h2>'+title+'</h2><p>'+story+'</p>'+
     '<div class="row">Предохранители <span>'+g.count+' из '+g.needed+'</span></div>'+
     '<div class="row">Цифры кода <span>'+g.found.length+' из '+g.clues.length+'</span></div>'+
     '<div class="row">Спаслись <span>'+escaped+' из '+g.players.length+'</span></div>'+
     '<div class="row">Прочитано записок <span>'+myself().read.length+' из '+core.notes.length+'</span></div>'+
     '<div class="row">Фотографии <span>'+g.photos.length+' из 7</span></div>'+
     '<div class="row">Спасено друзей <span>'+myself().saves+'</span></div>'+
-    '<div class="inline">'+(!network?button('solo','Сыграть снова',true):host?button('lobby','В лобби',true):'')+button('main','В меню')+'</div>'+
-    (network&&!host?'<p class="foot">Ведущий может вернуть команду в лобби.</p>':''));
+    habitSummary(g,myself());
 }
 function startPlaying(){
   clearTimeout(lockTimer);lockTimer=null;
@@ -353,6 +354,7 @@ function resume(fromServer=false){
   }catch{mouseFailed();}
 }
 function enter(g){
+  if(typeof credits!=='undefined')credits.close();
   if(typeof pigToy!=='undefined')pigToy.reset();
   $('ping').hidden=true;
   gameState=g;lastEvent=0;watch=0;hiddenUI=false;queue=[];inputNumber=0;
@@ -386,8 +388,10 @@ screenEl.onclick=async e=>{
   if(!id)return;
   unlockAudio();
   switch(id){
+    case 'results':credits.skip();break;
+    case 'music':credits.toggle();break;
     case 'main':disconnect();home();break;
-    case 'solo':howTo();break;
+    case 'solo':gameState=null;howTo();break;
     case 'online':online();break;
     case 'hosted':case 'backup':{
       const base=id==='hosted'?'https://on-idet-thisaster.msk1.amvera.tech/':'https://on-idet-school-2347.upbeat-sage-8741.chatgpt.site/';

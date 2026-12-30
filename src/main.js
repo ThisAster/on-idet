@@ -17,6 +17,21 @@ function handleEvents(g){
     const me=e.id===myId;
     playEventSound(e,myself(),g);
     switch(e.type){
+      case 'zGrab':{
+        const victim=g.players.find(q=>q.id===e.id);
+        if(me)showNotice(g.players.length>1?'Засвет держит тебя! Позови на помощь.':'Засвет держит тебя!',2);
+        else if(victim)showNotice(victim.name+' в руках Засвета! Свети ему в очки.',2);
+      }break;
+      case 'zImpact':{
+        if(me){keys.clear();showNotice(e.value?'Ты ранен':'Оглушение · фонарик погас',2.4);}
+        else if(e.value&&!g.end&&myself().hp==='up'){
+          const name=g.players.find(q=>q.id===e.id)?.name||'Игрок';
+          showNotice(name+' ранен · '+core.nearbyZone(e)+'\nПодойди и нажми E, чтобы помочь.',4);
+        }
+      }break;
+      case 'zFree':showNotice(e.value+' ослепляет Засвета. Захват сорван!',2.3);break;
+      case 'zClimb':if(me)showNotice('Скрежет над головой…',1.25);break;
+      case 'zDrop':if(me)showNotice('Отойди в сторону!',.7);break;
       case 'push':if(me)showNotice('Толчок от '+e.value+'!',1.15);break;
       case 'empty':cue('breath',.55,e,.84);break;
       case 'cell':if(me){showNotice('Фонарик заряжен');effect(300,1200,.12,.17);}break;
@@ -102,11 +117,13 @@ function renderActors(g,p,viewer,dt,t){
     const {person,jacket,legs,arms,ground,lampLight}=avatars[q.color];
     if(dist(person.position,q)>2)person.position.set(q.x,0,q.z);
     const wobble=core.stumble(q,g.elapsed),tilt=wobble*(q.shove?.side||0);
-    const knocked=q.hp==='down';
+    const knocked=q.hp==='down'||q.stunUntil>g.elapsed;
+    const raised=q.captive==='hold' ? .24*clamp((g.elapsed-g.zasvet.since)/.27,0,1)
+      :q.flight ? .22+.36*Math.sin(PI*clamp((g.elapsed-q.flight.at)/q.flight.duration,0,1)) : 0;
     person.visible=ground.visible=true;
     const blend=1-Math.exp(-dt*17);
-    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+.19*wobble+(knocked?.27:0)+core.jumpHeight(q.jump),person.position.z+(q.z-person.position.z)*blend);
-    person.rotation.set(knocked?1.39:-.25*wobble,q.yaw,.33*tilt,'YXZ');
+    person.position.set(person.position.x+(q.x-person.position.x)*blend,core.floorY(q)+raised+.19*wobble+(knocked?.27:0)+core.jumpHeight(q.jump),person.position.z+(q.z-person.position.z)*blend);
+    person.rotation.set(knocked?1.39:q.flight?-.59:-.25*wobble,q.yaw,.33*tilt-.5*raised,'YXZ');
     const lean=core.eyes(g,q).lean;
     jacket.rotation.z=-lean*.98;
     jacket.position.x=lean*.31;
@@ -126,6 +143,7 @@ function renderActors(g,p,viewer,dt,t){
   }
   const cam=camera.position;
   ravil.update(g,viewer,dt,t,options);
+  zasvetModel.update(g,viewer,dt,t);
   phantom.visible=!!g.ghost;
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);
@@ -144,7 +162,12 @@ function environment(g,t,dt){
   const roomTime=g.elapsed+(network&&g===gameState?clamp((performance.now()-network.last)*.001,0,.5):0);
   doorModels.forEach((leaves,i)=>{
     const angle=core.doorAngle(g,i,roomTime);
-    for(const {side,moving} of leaves)moving.rotation.y=angle*side;
+    const hit=g.zasvet?.hitDoor===i?roomTime-g.zasvet.hitAt:1;
+    const shake=hit<.36?.088*Math.sin(hit*67)*Math.exp(-hit*8):0;
+    for(const {side,moving} of leaves){
+      moving.visible=g.broken?.[i]==null;
+      moving.rotation.y=(angle+shake)*side;
+    }
   });
   exitProgress=g.power?Math.min(1,exitProgress+dt*1.35):0;
   for(const {side,moving} of exitLeaves)moving.rotation.y=side*PI/2*exitProgress**2*(3-2*exitProgress);
@@ -325,10 +348,29 @@ function renderRound(g,dt,t){
     camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+core.jumpHeight(viewer.jump),eye.z);
     camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
   }
+  const held=viewer.captive==='hold'&&g.zasvet,stun=Math.max(0,(viewer.stunUntil||0)-g.elapsed);
+  if(held){
+    const progress=clamp((g.elapsed-held.since)/.27,0,1);
+    const lift=progress*progress*(3-2*progress);
+    camera.position.y+=.16*lift;
+    // Keep the lenses in frame while the attacking head rises from knee level.
+    const facing=Math.atan2(viewer.x-held.x,viewer.z-held.z);
+    const aim=Math.atan2(.735+.745*lift+core.floorY(held)-camera.position.y,Math.max(.34,dist(viewer,held)-.424+.072*lift));
+    camera.rotation.set(aim,facing,.14*lift,'YXZ');
+  }else if(viewer.flight){
+    const f=viewer.flight,k=clamp((g.elapsed-f.at)/f.duration,0,1);
+    camera.position.y+=.14+.41*Math.sin(k*PI);
+    camera.rotation.set(.16*Math.sin(k*PI),Math.atan2(f.to.x-f.x,f.to.z-f.z),-.62*k,'YXZ');
+  }else if(stun){
+    const k=clamp(stun/1.52,0,1);
+    camera.position.y-=1.17*k;
+    camera.rotation.z=-k*(1.07+.026*Math.sin(10*t));
+  }
+  canvas.classList.toggle('dazed',!!stun);
   const showTorch=viewer.torch&&!surveillance&&!hiding&&viewer.hp==='up';
   const weak=options.flicker&&viewer.energy<15&&Math.sin(g.elapsed*2.15)>.87&&Math.sin(g.elapsed*17)>0;
   light.value=core.handsFree(viewer)&&viewer.pulseUntil>g.elapsed?3.5:showTorch?(weak?.19:1):0;
-  lamp.visible=!surveillance&&!hiding;
+  lamp.visible=!surveillance&&!hiding&&!viewer.captive&&!stun;
   beamGlow.visible=lens.visible=showTorch;
   const aspect=clamp(camera.aspect,.5,1.3);
   lamp.position.x=.323*(aspect/1.3)**.5+Math.cos(walking*.5)*.012*bob;
@@ -337,8 +379,8 @@ function renderRound(g,dt,t){
   environment(g,t,dt);
   renderActors(g,p,viewer,dt,t);
   teamLight.update(g,viewer,dt,options.flicker);
-  pigToy.render(g,p,viewer,t,dt,active);
-  inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null,g);
+  pigToy.render(g,p,viewer,t,dt,active&&!viewer.captive&&!stun);
+  inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null&&!viewer.captive&&!stun,g);
   if(active&&!g.end)hud(g,p);
 }
 
@@ -347,6 +389,7 @@ const titleFace={x:-25.6,z:-16.79,mode:2};
 background.enemies=[titleFace];
 background.items.forEach(o=>o.taken=true);
 function menuScene(t,dt){
+  canvas.classList.remove('dazed');
   lockerLens(-1);
   camera.position.set(-17.8+.23*Math.sin(t*.23),1.49,-16);
   camera.rotation.set(-.067+.012*Math.sin(.53*t),PI/2+.18+.042*Math.cos(t*.17),0,'YXZ');
@@ -386,10 +429,11 @@ function cinematicFrame(g,dt){
     }
     resetOverlays();keys.clear();resume(true);
   }
-  if(!g.end||screenName==='result')return false;
+  if(screenName==='result'||screenName==='credits')return true;
+  if(!g.end)return false;
   handleEvents(g);
   if(!deadAt){
-    pigToy.stop();
+    pigToy.stop();canvas.classList.remove('dazed');
     clearTimeout(lockTimer);lockTimer=null;
     deadAt=performance.now()+(g.end==='won'?350:980);
     screenName='ending';screenEl.hidden=true;
@@ -399,7 +443,7 @@ function cinematicFrame(g,dt){
   }
   const elapsed=(performance.now()-deadAt)/1000;
   if(elapsed<0)return false;
-  if(elapsed>=16){finishScreen();return false;}
+  if(elapsed>=16){credits.begin();return true;}
   expression.smile.value=0;
   renderCinema(g,g.ending,elapsed);
   return true;

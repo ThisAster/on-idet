@@ -217,8 +217,32 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 #panic{z-index:4;background-color:#100000;background-position:center;background-size:cover;animation:shock .55s both;filter:contrast(1.7) grayscale(.58)}
 @keyframes shock{0%{transform:scale(1.05);opacity:.2}11%{transform:scale(1.12);opacity:1}28%{transform:scale(1.31) rotate(3deg)}60%{transform:scale(1.48) rotate(-3deg)}100%{transform:scale(1.6);opacity:0}}
 @media(max-height:570px),(max-width:710px){#screen{padding:20px 5vw}#clock,#starter,#keyGuide{display:none}nav button{min-height:38px;font-size:16px}nav{gap:6px}h1{margin-bottom:14px}p{margin-bottom:14px}#notice{top:26%;font-size:15px}#meters{font-size:12px}#task{max-width:68vw}.formrow{margin-top:8px}}
+#view.dazed{filter:url(#doubleVision) blur(1.3px) contrast(.78) saturate(.33)}
+#screen.outcome{display:block;overflow:auto;background:radial-gradient(ellipse at 75% 0%,#1d282c,#0a1116 49%,#05080b);padding:0}
+#screen.outcome #panel{width:100%;margin:0;animation:none;min-height:100%;display:flex;flex-direction:column;align-items:center}
+#screen.outcome #status:empty{display:none}
+#director{background:#000;position:fixed;inset:0;z-index:1;pointer-events:none}
+#director img{width:100%;height:100%;object-fit:contain}
+#screen.dissolve #director{opacity:0;transition:opacity 1s ease-in-out}
+#report{width:min(92vw,710px);padding:clamp(22px,6vh,68px) 0 16px;margin:auto}
+#report h2{font-size:clamp(32px,5vh,60px);margin:7px 0 10px}
+#report p{max-width:65ch;color:#acbabe;margin:0 0 18px;font-size:clamp(15px,2vh,19px)}
+#report .row{max-width:none;padding:clamp(5px,.85vh,11px) 0;font-size:clamp(14px,2vh,18px);color:#bac5c7;gap:12px}
+#report .row span{color:#f5eddb;text-align:right;font-variant-numeric:tabular-nums}
+.habitTitle{margin:19px 0 7px;font-size:clamp(17px,2.4vh,24px);color:var(--gold);font-weight:bold}
+#endNav{position:sticky;bottom:0;z-index:2;width:100%;padding:12px 3vw clamp(12px,4vh,36px);background:#070c10f2;text-align:center}
+.rolling #endNav{position:fixed;background:linear-gradient(transparent,#000d);left:0}
+.creditActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.creditActions button{font:500 clamp(13px,1.8vh,17px) Arial,sans-serif;letter-spacing:normal;padding:10px 15px;min-height:38px;white-space:nowrap;text-transform:none;text-align:center;width:auto}
+.creditHint,#creditWarning:not(:empty){font-size:14px;color:#b9c9cd;margin-top:8px}
+@media(max-height:500px){#director img{height:80%}.creditActions button{min-height:30px;padding:6px 9px}}
 </style></head>
 <body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<filter id="doubleVision" color-interpolation-filters="sRGB">
+  <feOffset in="SourceGraphic" dx="13" dy="-4" result="shift"/>
+  <feComposite in="SourceGraphic" in2="shift" operator="arithmetic" k2=".67" k3=".33"/>
+</filter></defs></svg>
 <canvas id="view" aria-label="Заброшенная школа"></canvas>
 <div id="veil"></div>
 <div id="camView" hidden><div class="rec"></div></div>

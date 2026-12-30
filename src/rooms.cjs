@@ -33,9 +33,6 @@ function encodeFrame(member,base,reply){
   frames.delete(member.frame);
   const game=reply.game;
   if(!game){delete member.frame;return;}
-  // AI navigation and search history are only used by the server.
-  game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen})=>
-    ({x,z,mode,smile,warning,inspect,quiet,target,state,seen}));
   const {players,enemies,events,...world}=game;
   // The result screen retains the final players even if the host leaves.
   // A membership change must refresh the visible roster and leadership.
@@ -144,6 +141,15 @@ function roomRequest(room,msg,now=Date.now()){
     game={...game,code:Array.from(game.code,(v,i)=>seen.includes(i)?v:'_').join(''),
       sequence:player.cam>=0||game.players.length===1&&player.readSequence?game.sequence:'',
       events:game.events.filter(e=>e.type!=='digit'||e.id===member.id)};
+    // Keep decision state and other players' statistics out of full frames and deltas.
+    delete game.hunt;
+    if(game.results)game.results={[member.id]:game.results[member.id]};
+    game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen})=>
+      ({x,z,mode,smile,warning,inspect,quiet,target,state,seen}));
+    if(game.zasvet){
+      const {x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt}=game.zasvet;
+      game.zasvet={x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt};
+    }
   }
   const reply={code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,
     id:member.id,secret:member.secret,voice:syncVoice(room,member,msg.voice,now)};

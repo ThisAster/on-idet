@@ -1,7 +1,7 @@
 const T=require('three'),fs=require('node:fs'),assert=require('node:assert/strict');
 const read=f=>fs.readFileSync(__dirname+'/../src/'+f+'.js','utf8');
 const parts=read('materials'),main=read('main');
-const shapes=Function('T',read('core')+'\n'+parts.slice(parts.indexOf('const scene'),parts.indexOf('function texture'))+
+const shapes=Function('T',read('hunters')+'\n'+read('core')+'\n'+parts.slice(parts.indexOf('const scene'),parts.indexOf('function texture'))+
 '\nfunction texture(){return new T.Texture()}const white=texture(),mat=new T.MeshBasicMaterial();function material(){return mat}\n'+
 parts.slice(parts.indexOf('// Bake each static'))+'\n'+read('school')+'\nbake();const network=null;'+
 main.slice(main.indexOf('let exitProgress'),main.indexOf('  renderPickups(g,roomTime);'))+'}\nreturn {core,scene,world,doorModels,noteModels,lockerView,vent,environment};')(T);

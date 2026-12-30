@@ -1,4 +1,5 @@
 function disconnect(){
+  if(typeof credits!=='undefined')credits.close();
   voice.close();
   const net=network;network=null;
   clearTimeout(packetTimer);
@@ -140,7 +141,7 @@ function applyReply(net,response){
     const old=previous.players.find(o=>o.id===q.id);
     q.lean=core.eyes(gameState,q,old?.lean||0).lean;
   }
-  if(gameState.end&&screenName==='result'&&net.host!==net.members[0]?.id)finishScreen();
+  if(gameState.end&&net.host!==net.members[0]?.id&&typeof credits!=='undefined')credits.controls();
   net.host=net.members[0]?.id;
 }
 async function poll(net){
