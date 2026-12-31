@@ -1,14 +1,13 @@
 // One specific school holiday. The explicit UTC offset is independent of
 // the browser's locale. Check the deadline in the render loop, even in menus.
-const winterStart=Date.parse('2026-12-31T00:00:00+03:00');
-const winterEnd=Date.parse('2027-01-02T00:00:00+03:00');
+const {winterStart,winterEnd}=core;
 function schoolWinter(build){
   let offset=0;
   return {
     art:null,
+    now:()=>Date.now()+offset,
     tick(){
-      const now=Date.now()+offset;
-      if(now>=winterStart&&now<winterEnd){
+      if(core.holiday(this.now())){
         if(!this.art)this.art=build();
       }else if(this.art){
         this.art.remove();

@@ -122,7 +122,7 @@ function schoolHunt(api){
     return length;
   }
   function panel(g,actor){
-    const rank=g.enemies.map(m=>({m,busy:m.target!=null||m.state==='chase',cost:lengthTo(g,m,breaker)}))
+    const rank=g.enemies.filter(m=>!m.respawnAt).map(m=>({m,busy:m.target!=null||m.state==='chase',cost:lengthTo(g,m,breaker)}))
       .sort((a,b)=>a.busy-b.busy||a.cost-b.cost);
     const limit=g.d===3?2:g.d===2&&!rank[1]?.busy?2:1;
     for(const [i,{m}] of rank.entries()){
@@ -142,7 +142,7 @@ function schoolHunt(api){
     const [x,z]=junctions[topic][side],goal={x,z};
     let best,score=Infinity;
     for(const rival of g.d===3?g.enemies:[m]){
-      if(rival.predicting||rival.retreatUntil>g.elapsed||rival.inspect?.seen||
+      if(rival.respawnAt||rival.predicting||rival.retreatUntil>g.elapsed||rival.inspect?.seen||
         rival!==m&&rival.target!=null||topic==='panel'&&!rival.checkPanel||
         rival.checkPanel&&topic!=='panel')continue;
       const length=lengthTo(g,rival,goal);
@@ -163,7 +163,7 @@ function schoolHunt(api){
   function review(g){
     for(const [id,plan] of Object.entries(g.hunt.plans)){
       const p=g.players.find(q=>q.id===+id),m=g.enemies[plan.hunter];
-      if(!m){delete g.hunt.plans[id];continue;}
+      if(!m||m.respawnAt){delete g.hunt.plans[id];continue;}
       const side=p&&crossing(p,plan.topic);
       const expired=g.elapsed>=plan.until||!p||p.hp!=='up'||g.power;
       if(!expired){
@@ -312,7 +312,7 @@ function schoolHunt(api){
   function running(g,p){
     // Sample an actual footfall. A silent change of direction cannot update it.
     const z=g.zasvet,h=g.hunt.z,t=g.elapsed;
-    if(z.phase!=='patrol'||z.coolUntil>t||h.listenAt>t||p.jump>0||!alive(p))return;
+    if(z.respawnAt||z.phase!=='patrol'||z.coolUntil>t||h.listenAt>t||p.jump>0||!alive(p))return;
     const range=(g.d===3?14:10)*(blocked(z,p,g)?.5:1);
     if(dist(z,p)>range)return;
     h.noise={...point(p),until:t+3.5};
@@ -364,8 +364,8 @@ function schoolHunt(api){
   }
   function land(g,p){
     const first=g.hunt.throws++===0;
-    const fatal=!(first&&g.hunt.solo)&&Math.random()<(g.d===3?.2:.1);
     delete p.flight;delete p.captive;
+    const fatal=g.mayhem?api.combat.hurt(g,p,45,'zasvet'):!(first&&g.hunt.solo)&&Math.random()<(g.d===3?.2:.1);
     p.torch=false;p.jump=0;p.lean=0;
     if(p.inventory.length&&Math.random()<.22)dropOne(g,p,p.inventory[Math.floor(Math.random()*p.inventory.length)].kind);
     if(fatal){p.hp='down';p.bleed=levels[g.d].save;}
@@ -587,7 +587,7 @@ function schoolHunt(api){
     if(g.d)review(g);
     if(!g.zasvet)return;
     victims(g);
-    stepZ(g,g.zasvet,dt);
+    if(!g.zasvet.respawnAt)stepZ(g,g.zasvet,dt);
   }
   return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,running,finish};
 }

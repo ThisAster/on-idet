@@ -53,6 +53,12 @@ function encodeFrame(member,base,reply){
 function cleanRoom(room,now){
   room.members=room.members.filter(m=>now-m.ping<40000);
   const game=room.game;
+  if(room.settings.mayhem&&!rules.holiday(now)){
+    delete room.settings.mayhem;
+    room.version++;
+    for(const m of room.members)m.ready=false;
+    rules.combat.end(game);
+  }
   if(!game)return;
   if(!game.end)game.players=game.players.filter(p=>{
     if(room.members.some(m=>m.id===p.id))return true;
@@ -94,10 +100,12 @@ function roomRequest(room,msg,now=Date.now()){
     return {left:true};
   }
   const selected=msg.settings;
+  const mayhem=selected?.mayhem===true&&rules.holiday(now);
   if(!room.game&&host&&selected&&Number.isInteger(selected.d)&&rules.levels[selected.d]&&
     (selected.locks===undefined||typeof selected.locks==='boolean')&&
-    (selected.d!==room.settings.d||!!selected.locks!==!!room.settings.locks)){
-    room.settings={d:selected.d,...(selected.locks?{locks:true}:{})};room.version++;
+    (selected.mayhem===undefined||typeof selected.mayhem==='boolean')&&
+    (selected.d!==room.settings.d||!!selected.locks!==!!room.settings.locks||mayhem!==!!room.settings.mayhem)){
+    room.settings={d:selected.d,...(selected.locks?{locks:true}:{}),...(mayhem?{mayhem:true}:{})};room.version++;
     for(const m of room.members)m.ready=false;
   }
   if(msg.kind==='ready'&&!room.game&&(msg.version??0)===room.version)member.ready=!!msg.ready;
@@ -105,7 +113,7 @@ function roomRequest(room,msg,now=Date.now()){
     room.game=null;for(const m of room.members)m.ready=false;
   }
   if(msg.kind==='start'&&host&&!room.game&&room.members.slice(1).every(m=>m.ready)){
-    room.round++;room.game=rules.start(room.members,Math.random,{...room.settings,intro:true});room.tick=now;
+    room.round++;room.game=rules.start(room.members,Math.random,{...room.settings,intro:true},now);room.tick=now;
     for(const m of room.members)m.credit=.16;
   }
   if(room.game&&!room.game.end&&msg.round===room.round&&Array.isArray(msg.inputs)){
@@ -115,7 +123,7 @@ function roomRequest(room,msg,now=Date.now()){
       if(!Array.isArray(command))continue;
       const [id,dt,...args]=command;
       if(!Number.isSafeInteger(id)||id<=p.ack)continue;
-      if(typeof dt==='string')rules.act(room.game,p,dt);
+      if(typeof dt==='string')rules.act(room.game,p,dt,args);
       else if(Number.isFinite(dt)&&dt>0&&args.length>=6&&args.length<=8&&args.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
         const seconds=Math.min(.22,dt);
         if(seconds>member.credit+1e-7){
@@ -144,11 +152,11 @@ function roomRequest(room,msg,now=Date.now()){
     // Keep decision state and other players' statistics out of full frames and deltas.
     delete game.hunt;
     if(game.results)game.results={[member.id]:game.results[member.id]};
-    game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen})=>
-      ({x,z,mode,smile,warning,inspect,quiet,target,state,seen}));
+    game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt})=>
+      ({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt}));
     if(game.zasvet){
-      const {x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt}=game.zasvet;
-      game.zasvet={x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt};
+      const {x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt}=game.zasvet;
+      game.zasvet={x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt};
     }
   }
   const reply={code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,

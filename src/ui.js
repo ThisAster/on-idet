@@ -178,11 +178,15 @@ function rulesForm(settings,canEdit=true){
     core.levels.map((o,i)=>'<option value="'+i+'"'+(settings.d===i?' selected':'')+'>'+o.title+'</option>').join('')+
     '</select></label><div class="foot" id="difficultyHelp"></div>'+
     '<p class="foot">Собери пять предохранителей и четыре цифры кода. Открой комнату охраны и запомни порядок тумблеров на мониторе. Восстанови питание в щитовой и беги к выходу.</p>'+
-    '<label class="formrow">Замки и болторез<input type="checkbox" id="locks"'+disabled+(settings.locks?' checked':'')+'></label>';
+    '<label class="formrow">Замки и болторез<input type="checkbox" id="locks"'+disabled+(settings.locks?' checked':'')+'></label>'+
+    '<div class="chaosOption"><label class="formrow"><b>Новогоднее безумие</b>'+
+    '<input type="checkbox" id="mayhem"'+disabled+(settings.mayhem?' checked':'')+'></label>'+
+    '<div class="foot">АК, 100 HP и огонь по своим. Монстры возрождаются.</div>'+
+    '<div class="foot loadout">ЛКМ · огонь　 R · перезарядка　 K · достать АК<br>E · взять патроны из зелёного ящика</div></div>';
 }
 function setRules(){
   const update=changed=>{
-    const d=+$('difficulty').value,locks=$('locks').checked;
+    const d=+$('difficulty').value,locks=$('locks').checked,mayhem=$('mayhem').checked===true;
     const level=core.levels[d];
     const group=core.roster(d,network?.members.length||1);
     $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет слышит бег, замечает свет и нападает с потолка.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет слышит бег и ломает двери.'][d]+
@@ -190,10 +194,10 @@ function setRules(){
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
       ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';
     if(!changed)return;
-    if(network)network.pendingSettings={d,locks};
+    if(network)network.pendingSettings={d,locks,mayhem};
     else {Object.assign(options,{d,locks});save();}
   };
-  $('locks').onchange=$('difficulty').onchange=()=>update(true);
+  $('mayhem').onchange=$('locks').onchange=$('difficulty').onchange=()=>update(true);
   update(false);
 }
 function howTo(){
@@ -232,6 +236,7 @@ function refreshConnection(){
 }
 function pause(){
   if(!playing()&&screenName!=='capture')return;
+  if(keys.has('MouseFire'))releaseFire();
   if(network&&myself()?.lean&&playing()){
     predict(gameState,myself(),[0,0,yaw,pitch,0,0,0,0],.001);
     myself().lean=0;
@@ -315,6 +320,7 @@ function resultMarkup(){
     '<div class="row">Прочитано записок <span>'+myself().read.length+' из '+core.notes.length+'</span></div>'+
     '<div class="row">Фотографии <span>'+g.photos.length+' из 7</span></div>'+
     '<div class="row">Спасено друзей <span>'+myself().saves+'</span></div>'+
+    (g.mayhem?'<div class="row">Побеждено монстров <span>'+myself().frags+'</span></div>':'')+
     habitSummary(g,myself());
 }
 function startPlaying(){
@@ -324,7 +330,8 @@ function startPlaying(){
   keys.clear();
   if(!firstFrame){
     firstFrame=performance.now();
-    showNotice('Двери заперты. Ищи ключ от охраны, предохранители и цифры кода. Удерживай J для журнала.',5.7);
+    if(gameState.mayhem)showNotice('Огонь по своим включён. Ищи зелёные ящики с патронами. Удерживай ЛКМ для очереди.',4.2);
+    else showNotice('Двери заперты. Ищи ключ от охраны, предохранители и цифры кода. Удерживай J для журнала.',5.7);
   }
 }
 function mousePrompt(failed=false){
@@ -333,7 +340,7 @@ function mousePrompt(failed=false){
     (failed?'<p>Попробуй ещё раз или открой игру в отдельной вкладке Chrome или Firefox.</p>':'')+
     (supported?button('resume','Захватить мышь',true):'')+
     (failed?button('keyboard','Играть с клавиатурой',!supported):'')+
-    '<div class="foot">'+(failed?'Обзор — ← → и Page Up / Page Down':'Кликни в любом месте для осмотра мышью')+'<br>Esc — освободить курсор и открыть меню</div>');
+    '<div class="foot">'+(failed?'Обзор — ← → и Page Up / Page Down'+(gameState?.mayhem?' · Enter — огонь':''):'Кликни в любом месте для осмотра мышью')+'<br>Esc — освободить курсор и открыть меню</div>');
 }
 function mouseFailed(){
   if(screenName==='capture'&&lockTimer!==null&&!mouseLocked())mousePrompt(true);
@@ -370,7 +377,8 @@ function enter(g){
 }
 function startSolo(){
   myId=1;
-  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}],Math.random,{d:options.d,locks:options.locks,intro:true}));
+  const mayhem=gameState?.mayhem===true||$('mayhem')?.checked===true;
+  enter(core.start([{id:1,name:options.name||'Игрок',color:options.color}],Math.random,{d:options.d,locks:options.locks,mayhem,intro:true},mayhem?winter.now():Date.now()));
 }
 async function fullscreen(){
   try{

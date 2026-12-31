@@ -213,7 +213,7 @@ const ravil=(()=>{
     const time=viewer?g.elapsed:t,step=Math.floor(time*10);
     for(const actor of actors){
       const {id,root,head,shadow,uniforms,move}=actor,m=g.enemies[id];
-      if(!m){root.visible=false;actor.last=-Infinity;continue;}
+      if(!m||m.respawnAt){root.visible=false;actor.last=-Infinity;continue;}
       const pos=root.position,blend=actor.last===-Infinity||core.dist(pos,m)>2?1:1-Math.exp(-dt*23);
       pos.x+=(m.x-pos.x)*blend;pos.z+=(m.z-pos.z)*blend;
       if(core.overlap(pos,.26)){pos.x=m.x;pos.z=m.z;}

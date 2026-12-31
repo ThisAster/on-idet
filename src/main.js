@@ -19,6 +19,7 @@ function handleEvents(g){
     lastEvent=e.s;
     const me=e.id===myId;
     playEventSound(e,myself(),g);
+    if(g.mayhem)battleEvent(g,e);
     switch(e.type){
       case 'zGrab':{
         const victim=g.players.find(q=>q.id===e.id);
@@ -206,6 +207,7 @@ function journalText(g,p){
   text.push(core.hasSatchel(g,p)?'На тебе школьный ранец. U — снять, чтобы передать другу.':'В школе есть один ранец. Он даёт два дополнительных места.');
   if(g.photos.length===7)text.push(g.secret?'Снимки возвращены.':'Отнеси снимки к сцене.');
   text.push('F — фонарик　 B — батарейки　 ПКМ — вспышка (25%)');
+  if(g.mayhem)text.push('<b>Новогоднее безумие</b>\nЛКМ — огонь, K — убрать или достать АК, R — сменить магазин. E у зелёного ящика даёт до 30 патронов. Выстрелы слышит Равиль. Береги своих!\nЧерез 7 с без урона здоровье восстанавливается. Равиль возвращается через 10 с, Засвет через 12 с.');
   if(core.amount(p,'pig'))text.push('Резиновая свинка · G — убрать или достать · ЛКМ или R — сжать. Равиль слышит писк.');
   if(core.amount(p,'ball'))text.push('Мяч · T — убрать или достать · ЛКМ или R — бросить. Равиль слышит отскоки.');
   for(const i of p.read)text.push('<b>'+core.notes[i].title+'</b>\n'+core.notes[i].text);
@@ -219,7 +221,7 @@ function squad(g,p){
   const html=list.map(q=>{
     const location=q.hp==='out'?'Снаружи':q.hp==='dead'?'Погиб':core.nearbyZone(q);
     const name=voice.wave(q.id)+'<b style="color:'+core.palette[q.color]+'">'+safeText(q.name)+'</b><span class="area">'+safeText(location)+'</span>';
-    if(q.hp!=='down')return '<div class="ally">'+name+'</div>';
+    if(q.hp!=='down')return '<div class="ally">'+name+(g.mayhem&&q.hp==='up'?'<b>'+q.health+' HP</b>':'')+'</div>';
     const meters=Math.round(Math.hypot(p.x-q.x,p.z-q.z,core.floorY(p)-core.floorY(q)));
     const timer='◷ '+Math.ceil(q.bleed)+' с';
     const meter='<progress max="'+core.levels[g.d].save+'" value="'+q.bleed.toFixed(2)+'"></progress>';
@@ -264,7 +266,7 @@ function hud(g,p){
   }
   if(noticeItem&&p.equipped===noticeItem)noteTimer=0;
   setHidden($('notice'),performance.now()>noteTimer);
-  setHidden($('starter'),performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null);
+  setHidden($('starter'),g.mayhem||performance.now()-firstFrame>8500||!core.handsFree(p)||!!p.pig||!!p.equipped||keys.has('Tab')||pin!==null);
   const action=core.prompt(g,p);
   if(action?.kind!=='panel'||!['code','switches'].includes(core.goal(g)))pin=null;
   if(pin!==null&&pinUnlocked!==g.unlocked){pin='';pinUnlocked=g.unlocked;}
@@ -317,6 +319,10 @@ function renderRound(g,dt,t){
   if(active){
     const key=k=>Number(pin===null&&keys.has(k));
     lookBy((key('ArrowLeft')-key('ArrowRight'))*dt*1.88,(key('PageUp')-key('PageDown'))*dt);
+    if(g.mayhem&&keys.has('MouseFire')){
+      if(!p.gun||!core.handsFree(p)||keys.has('KeyJ')||keys.has('Tab')||pin!==null||findWheel.active())releaseFire();
+      else if(now>=nextBurst){command('burst');nextBurst=now+145;}
+    }
     const input=movementInput();
     for(let time=dt;time>.0001;time-=.05){
       const seconds=Math.min(.05,time);
@@ -388,6 +394,8 @@ function renderRound(g,dt,t){
   pigToy.render(g,p,viewer,t,dt,active&&!viewer.captive&&!stun);
   inventoryView.hand(viewer,t,dt,active&&!g.end&&pin===null&&!viewer.captive&&!stun,g);
   if(active&&!g.end)hud(g,p);
+  if(g.mayhem&&!g.end)drawBattle(g,viewer,t,active);
+  else clearBattle();
 }
 
 const background=core.start([]);
@@ -458,6 +466,8 @@ function cinematicFrame(g,dt){
 let last=performance.now(),stamp=last,frames=0;
 function frame(now) {
   winter.tick();
+  if(!network&&gameState?.mayhem&&!winter.art)core.combat.end(gameState);
+  if(!gameState?.mayhem||gameState.end||gameState.intro)clearBattle();
   teamLight.count.value=0;
   const dt=clamp((now-last)/1000,0,.2);last=now;total+=dt;
   if(!gameState||!cinematicFrame(gameState,dt)){
@@ -473,6 +483,14 @@ function frame(now) {
   }
   if(!document.body.dataset.ready)document.body.dataset.ready='true';
   requestAnimationFrame(frame);
+}
+let nextBurst=0;
+function beginFire(){
+  if(!myself()?.gun||!core.handsFree(myself())||keys.has('Tab')||keys.has('MouseFire'))return;
+  keys.add('MouseFire');nextBurst=performance.now()+136;command('fire');
+}
+function releaseFire(){
+  if(keys.delete('MouseFire')&&gameState?.mayhem)command('cease');
 }
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.target.tagName==='INPUT')return;
@@ -505,7 +523,7 @@ window.addEventListener('keydown',e=>{
   if(['Tab','Space','KeyW','KeyS','KeyA','KeyD','KeyF','ControlLeft','ControlRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(e.code==='KeyJ')findWheel.cancel();
-  if(findWheel.active()&&/^(?:Digit|Numpad|Key[EQXGTIBRUZ]|Space)/.test(e.code))return;
+  if(findWheel.active()&&/^(?:Digit|Numpad|Key[EQXGTIBRUZK]|Space)/.test(e.code))return;
   keys.add(e.code);
   const number=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
   if(number){
@@ -516,6 +534,8 @@ window.addEventListener('keydown',e=>{
     return;
   }
   switch(e.code){
+    case 'Enter':if(gameState.mayhem&&!mouseLocked()&&!keys.has('KeyJ')&&!findWheel.active())beginFire();break;
+    case 'KeyK':if(gameState.mayhem&&!keys.has('KeyJ'))command('gun');break;
     case 'KeyU':if(!keys.has('KeyJ'))command('unpack');break;
     case 'KeyX':if(!keys.has('KeyJ'))command('drop');break;
     case 'KeyE':command('use');break;
@@ -528,7 +548,8 @@ window.addEventListener('keydown',e=>{
     case 'KeyT':if(!keys.has('KeyJ'))command('ball');break;
     case 'KeyR':
       if(!keys.has('KeyJ')){
-        if(myself().equipped==='ball')command('shoot');
+        if(myself().gun)command('reload');
+        else if(myself().equipped==='ball')command('shoot');
         else if(myself().pig?.out)command('squeeze');
       }
       break;
@@ -542,10 +563,12 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{
   keys.delete(e.code);
+  if(e.code==='Enter'&&!mouseLocked())releaseFire();
   findWheel.release(e.code);
   if(e.code==='Space')skipHold=0;
 });
 function loseFocus(){
+  releaseFire();
   keys.clear();
   if(playing()||lockTimer!==null)pause();
 }
@@ -561,6 +584,7 @@ document.addEventListener('pointerlockchange',()=>{
 canvas.addEventListener('click',()=>{if(playing()&&!mouseLocked()){unlockAudio();resume();}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('mouseup',e=>{
+  if(e.button===0)releaseFire();
   if(e.button===1){keys.delete('MiddleMouse');keys.delete('PeekLeft');keys.delete('PeekRight');}
 });
 canvas.addEventListener('auxclick',e=>{if(e.button===1&&playing())e.preventDefault();});
@@ -575,6 +599,7 @@ canvas.addEventListener('mousedown',e=>{
   }
   if(e.button===2&&playing()&&mouseLocked()&&pin===null)command('pulse');
   if(e.button===0&&playing()&&mouseLocked()&&pin===null&&!keys.has('KeyJ')){
+    if(myself().gun){beginFire();return;}
     const action={pig:'squeeze',prop:'throw',cell:'cell',ball:'shoot'}[myself().equipped];
     if(action)command(action);
   }

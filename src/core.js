@@ -1,5 +1,8 @@
 // The same rules run locally, on the room server and in the hosted worker.
 function schoolCore() {
+  const winterStart=Date.parse('2026-12-31T00:00:00+03:00');
+  const winterEnd=Date.parse('2027-01-02T00:00:00+03:00');
+  const holiday=now=>now>=winterStart&&now<winterEnd;
   const rooms = [
     ['Кабинет 101',-28,-14,-15,-5], ['Кабинет 102',-15,-14,-2,-5],
     ['Спортзал',-28,-5,-2,6], ['Столовая',2,-14,19,-5], ['Кухня',19,-14,28,-5],
@@ -344,7 +347,7 @@ function schoolCore() {
     const {x,z,side}=stalls[i],a=stallAngle(g,i),dx=leaf*Math.sin(a),dz=leaf*Math.cos(a);
     return {...shape(x+side*dx/2,z+(leaf-dz)/2,dx+.068,dz+.068),index:-1,stall:i,closed:!g.stalls[i].open};
   }
-  const bodies=g=>g.zasvet?[...g.players,...g.enemies,g.zasvet]:[...g.players,...g.enemies];
+  const bodies=g=>[...g.players,...g.enemies,...(g.zasvet?[g.zasvet]:[])].filter(q=>!q.respawnAt);
   const monster=(g,actor)=>!!actor&&(actor===g.zasvet||g.enemies.includes(actor));
   function swingStall(g,i,actor){
     const state=g.stalls[i],s=stalls[i];
@@ -592,7 +595,14 @@ function schoolCore() {
       tired:false,steps:0,found:0,saves:0,read:[],last:0,ack:0,
       known:[],held:0,restore:0,voice:0,voiceUntil:0,skip:false};
   }
-  function start(members,rng=Math.random,settings={}){
+  function makeEnemy(x,z,home,zasvet,time=0){
+    if(zasvet)return {x,z,phase:'patrol',since:time,yaw:0,target:null,home,
+      rest:0,repath:0,route:[],state:'patrol',ceiling:0};
+    return {x,z,route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
+      rest:0,home,mode:0,smile:0,noise:null,inspect:null,
+      warning:0,dash:0,dashAt:time+3,nextTactic:time+4,quiet:0};
+  }
+  function start(members,rng=Math.random,settings={},now=Date.now()){
     const d=Number.isInteger(settings.d)&&levels[settings.d]?settings.d:1;
     const groups=[0,1,2,3,4];
     const select=choices=>choices[Math.floor(rng()*choices.length)];
@@ -647,15 +657,13 @@ function schoolCore() {
       const region=spots.filter(([,z])=>i===1?z<-32:z>18);
       const [x,z]=i===0?first:select(i<ravils&&region.length?region:spots);
       if(i===ravils){
-        g.zasvet={x,z,phase:'patrol',since:0,yaw:0,target:null,home:home%route.length,
-          rest:0,repath:0,route:[],state:'patrol',ceiling:0};
+        g.zasvet=makeEnemy(x,z,home%route.length,true);
         break;
       }
-      g.enemies.push({x,z,route:[],state:'patrol',target:null,goal:null,seen:0,repath:0,
-        rest:0,home:i===1?5+home%6:i===2?route.length-1:home%5,mode:0,smile:0,noise:null,inspect:null,
-        warning:0,dash:0,dashAt:3,nextTactic:4,quiet:0});
+      g.enemies.push(makeEnemy(x,z,i===1?5+home%6:i===2?route.length-1:home%5,false));
     }
     hunt.init(g);
+    if(settings.mayhem===true&&holiday(now))combat.start(g,rng);
     return g;
   }
   function emit(g,type,at,id,value){
@@ -663,6 +671,7 @@ function schoolCore() {
     if(g.events.length>20)g.events.shift();
   }
   function hear(g,m,point,memory){
+    if(m.respawnAt)return;
     m.noise={x:point.x,z:point.z,until:g.elapsed+memory};
   }
   function attract(g,point,range,lock=false){
@@ -847,6 +856,7 @@ function schoolCore() {
     return p.shove&&handsFree(p)?Math.sin(Math.PI*clamp((time-p.shove.at)/.54,0,1)):0;
   }
   function equip(p,kind){
+    if(p.gun)combat.stow(p);
     p.equipped=kind;
     if(p.pig)p.pig.out=kind==='pig';
     if(p.pig&&!p.pig.out)delete p.pig.inspectAt;
@@ -1175,7 +1185,7 @@ function schoolCore() {
       if(len>range)return;
       const aim=-((point.x-p.x)*Math.sin(p.yaw)+(point.z-p.z)*Math.cos(p.yaw))/Math.max(.001,len);
       if(aim<.15&&len>1.17)return;
-      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel'].includes(kind);
+      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel','ammo'].includes(kind);
       if(pickup&&len>.42&&aim<.7)return;
       if(walls.some(o=>hit(p,point,o))||panes.some(o=>hit(p,point,o))||
         doorPanels(g).some(o=>o!==point&&doors[o.index]!==point&&!(kind==='stall'&&o.stall===index)&&hit(p,point,o)))return;
@@ -1216,6 +1226,9 @@ function schoolCore() {
       if(reason){value+=3;label=reason;}
       if(value<score){score=value;best={kind,index,label};}
     }
+    if(g.mayhem)g.crates.forEach(({site,ready},i)=>{
+      if(ready<=g.elapsed&&p.spare<combat.reserve)near(combat.sites[site],'ammo',i,'Взять патроны · +'+Math.min(30,combat.reserve-p.spare),1.85);
+    });
     g.players.forEach((q,i)=>{if(q.hp==='down')near(q,'revive',i,'Помочь · '+q.name,2.4)});
     if(g.satchel.owner===null)near(g.satchel,'satchel',0,'Надеть школьный ранец · +2 места',1.88);
     if(!(p.pig&&g.elapsed-p.pig.at<pig.ready))finds.forEach((o,i)=>{
@@ -1322,16 +1335,20 @@ function schoolCore() {
       Math.abs(p.pitch)<.57&&!blocked(eye,point,g);
   }
   function canSee(g,m,p){
+    if(m.respawnAt)return false;
     if(p.hp!=='up'||p.hidden>=0||p.safe>0||p.captive||p.stunUntil>g.elapsed)return false;
     const range=p.crouch&&!p.torch?5:g.power?(p.torch?20:16):12+stage(g)*3;
     const visible=q=>dist(m,q)<range&&!blocked(m,q,g);
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
-  function act(g,p,key) {
+  function act(g,p,key,aim) {
     if(g.end||!p||p.hp!=='up'||p.captive||p.stunUntil>g.elapsed)return;
     if(g.intro){
       if(key==='skip'){p.skip=true;if(g.players.every(q=>q.skip))g.intro=0;}
       return;
+    }
+    if(g.mayhem&&['gun','reload','fire','burst','cease'].includes(key)){
+      combat.action(g,p,key,aim);return;
     }
     if(p.cam>=0&&(key==='west'||key==='east')){
       if(g.broadcastUntil>g.elapsed)return;
@@ -1400,6 +1417,7 @@ function schoolCore() {
     const i=choice.index,before=stage(g);
     const info=value=>emit(g,'info',p,p.id,value);
     switch(choice.kind){
+      case 'ammo':combat.pickup(g,p,i);break;
       case 'leave':p.hidden=-1;p.cam=-1;break;
       case 'stall':swingStall(g,i,p);break;
       case 'flush':
@@ -1483,6 +1501,7 @@ function schoolCore() {
         break;
       case 'revive':{
         const q=g.players[i];q.hp='up';q.safe=5;q.bleed=0;q.stamina=80;p.saves++;
+        if(g.mayhem){q.health=60;q.healAt=g.elapsed+7;}
         emit(g,'help',q,p.id,q.name);break;
       }
       case 'panel':
@@ -1518,6 +1537,13 @@ function schoolCore() {
     hunt.finish(g);
   }
   function catchPlayer(g,m,victim){
+    if(g.mayhem){
+      victim.hidden=victim.cam=-1;
+      if(!combat.hurt(g,victim,35,'Равиль'))victim.safe=1.6;
+      Object.assign(m,{rest:1.1,retreatUntil:g.elapsed+2.2,target:null,seen:0,noise:null,inspect:null,
+        goal:null,warning:0,dash:0,state:'patrol',home:(m.home+2)%route.length});
+      return;
+    }
     Object.assign(victim,{hp:'down',bleed:levels[g.d].save,cam:-1,hidden:-1,run:false,restore:0,jump:0});
     Object.assign(m,{rest:1.1,retreatUntil:g.elapsed+7,target:null,seen:0,noise:null,inspect:null,
       goal:null,warning:0,dash:0,home:(m.home+2)%route.length});
@@ -1757,16 +1783,20 @@ function schoolCore() {
         if(!overlap(point,.3)&&!blocked(victim,point,g))g.ghost=point;
       }
     }
+    if(g.mayhem)combat.step(g);
     hunt.step(g,dt);
-    for(const m of g.enemies)ai(g,m,dt);
+    for(const m of g.enemies)if(!m.respawnAt)ai(g,m,dt);
     finish(g);
   }
+  const combat=(typeof schoolMayhem==='function'?schoolMayhem:require('./mayhem.js'))({
+    dist,blocked,panes,hit,canSee,eyes,eyeY,floorY,emit,attract,levels,handsFree,equip,pig,makeEnemy,route,overlap,inside,doorPanels,seats
+  });
   const hunt=(typeof schoolHunt==='function'?schoolHunt:require('./hunters.js'))({
     route,path,dist,inside,clamp,overlap,hitsSolid,hit,canSee,blocked,doorPanels,drive,zone,lockers,lockerFront,
-    emit,attract,levels,breaker,doors,toggleDoor,doorGate,locked,dropOne,eyeY,floorY,eyes,movePlayer
+    emit,attract,levels,breaker,doors,toggleDoor,doorGate,locked,dropOne,eyeY,floorY,eyes,movePlayer,combat
   });
   return {rooms,doors,walls,panes,floorY,steamAt,lockerAngle,solid,vision,props,lockers,control,exit,terminal,notes,palette,symbols,
-    levels,roster,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
+    holiday,winterStart,winterEnd,combat,levels,roster,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,clearSegment,

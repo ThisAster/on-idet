@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const core=require('../src/core.js')();
 const source=fs.readFileSync(require.resolve('../src/winter.js'),'utf8');
 const first=Date.UTC(2026,11,30,21),end=Date.UTC(2027,0,1,21);
 
@@ -9,8 +10,8 @@ function fixture(initial){
   let time=initial;
   const calls=[];
   class Clock extends Date{static now(){return time;}}
-  const {schoolWinter,syncWinterTime}=Function('Date','location','fetch',source+
-    '\nreturn {schoolWinter,syncWinterTime}')(Clock,{protocol:'file:'},()=>assert.fail('offline request'));
+  const {schoolWinter,syncWinterTime}=Function('core','Date','location','fetch',source+
+    '\nreturn {schoolWinter,syncWinterTime}')(core,Clock,{protocol:'file:'},()=>assert.fail('offline request'));
   const event=schoolWinter(()=>{
     calls.push('install');
     return {remove:()=>calls.push('remove')};

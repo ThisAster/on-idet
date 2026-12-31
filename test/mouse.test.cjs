@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const read=f=>fs.readFileSync(__dirname+'/../src/'+f+'.js','utf8');
 const main=read('main');
 const input=main.slice(main.indexOf('function lookBy('),main.indexOf('function renderRound('))+
-  main.slice(main.indexOf("window.addEventListener('keydown'"),main.indexOf("window.addEventListener('resize'"));
+  main.slice(main.indexOf('let nextBurst='),main.indexOf("window.addEventListener('resize'"));
 class Surface {
   constructor(){this.listeners={};this.hidden=false;this.dataset={};}
   addEventListener(type,fn){this.listeners[type]=fn;}
@@ -19,7 +19,7 @@ canvas.requestPointerLock=deferred;
 const ctx=vm.createContext({document,window,canvas,mapCanvas,console,setTimeout,clearTimeout,performance,
   navigator:{userActivation:{isActive:false}},unlockAudio(){},resetMix(){}});
 const run=code=>vm.runInContext(code,ctx);
-run(read('hunters')+'\n'+read('core')+'\nconst core=schoolCore(),clamp=core.clamp;\n'+read('ui')+'\n'+read('net')+'\n'+input);
+run(read('mayhem')+'\n'+read('hunters')+'\n'+read('core')+'\nconst core=schoolCore(),clamp=core.clamp;\n'+read('ui')+'\n'+read('net')+'\n'+input);
 const key=code=>window.emit('keydown',{code,target:{tagName:'BODY'},preventDefault(){}});
 const up=code=>window.emit('keyup',{code});
 const click=action=>elements.get('screen').onclick({target:{dataset:{do:action}}});
@@ -97,4 +97,14 @@ const angles=()=>JSON.stringify(run('[yaw,pitch]'));
   assert.equal(run('lockTimer!==null'),true);lock();mode('play');key('Escape');mode('pause');
   canvas.requestPointerLock=undefined;await click('resume');mode('capture');assert.match(elements.get('panel').innerHTML,/клавиатурой/);
   console.log('Guest start without activation, fresh host activation, network refresh, unsupported API OK');
+  run('network=null;gameState=core.start([{id:1,name:"guest",color:1}],Math.random,{mayhem:true},core.winterStart);startPlaying()');
+  lock();canvas.emit('mousedown',{button:0});assert.equal(run('myself().ammo'),29);
+  window.emit('mouseup',{button:0});assert(!run("keys.has('MouseFire')"));
+  key('KeyR');assert(run('myself().reloading>0'));
+  key('KeyK');assert(!run('myself().gun||myself().reloading'));
+  canvas.emit('mousedown',{button:0});assert.equal(run('myself().ammo'),29);
+  key('KeyK');run('gameState.elapsed+=.3');
+  canvas.emit('mousedown',{button:0});assert.equal(run('myself().ammo'),28);
+  window.emit('blur');assert(!run("keys.has('MouseFire')"));mode('pause');
+  console.log('Holiday mode fire, reload, holster and focus loss OK');
 })().catch(err=>{console.error(err);process.exitCode=1;});

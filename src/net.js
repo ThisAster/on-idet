@@ -116,10 +116,11 @@ function command(key){
       (network.jumps??=new Map()).set(p.id,{start:now,number:p.jumpNo+1,pending:inputNumber+1});
       p.jump=core.jumpDuration;p.lean=0;
     }
-    queue.push([++inputNumber,key]);
-    wakeRoom(network);
+    const aim=key==='fire'||key==='burst'?[yaw,pitch]:[];
+    queue.push([++inputNumber,key,...aim]);
+    if(key!=='burst')wakeRoom(network);
   }
-  else core.act(gameState,myself(),key);
+  else core.act(gameState,myself(),key,key==='fire'||key==='burst'?[yaw,pitch]:null);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
 function predict(g,p,input,dt){

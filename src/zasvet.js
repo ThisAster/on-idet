@@ -548,7 +548,7 @@ for(const o of tracers)scene.add(o.root);
 let lastZ=null,travel=0,vel=0,lastTime=-1;
 function update(g,viewer,dt,t){
   const z=g.zasvet;
-  const live=z&&!g.end&&!g.intro;
+  const live=z&&!z.respawnAt&&!g.end&&!g.intro;
   const visible=point=>core.enemyVisible(g,camera.position,point,viewer?.hidden);
   rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39&&visible(z);
   const d=live&&g.decoy;

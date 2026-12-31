@@ -225,6 +225,16 @@ function playEventSound(e,me,g){
     effect(1216,750,.07,.111,at,delay+.04);
   };
   switch(e.type){
+    case 'shot':
+      noise(6200,310,.105,.35);effect(202,48,.144,.29,at);noise(970,190,.22,.11,.041);
+      if(!at&&e.value)effect(1390,865,.055,.083,null,.042);
+      break;
+    case 'reload':case 'ammo':snap();snap(.2);break;
+    case 'loaded':snap();effect(311,136,.096,.14,at);break;
+    case 'dry':effect(831,251,.06,.12,at);break;
+    case 'hurt':effect(92,29,.26,.38,at);noise(1960,220,.16,.21);break;
+    case 'frag':noise(3200,127,.51,.4);effect(750,61,.38,.28,at);break;
+    case 'boom':noise(5200,102,.83,.68);effect(142,27,.87,.82,at);noise(700,103,1.05,.31,.16);break;
     case 'zCrack':case 'zDrop':case 'zFree':
       noise(8100,900,.31,.26);
       for(let i=0;i<6;i++)effect(3200+119*i,1820-96*i,.24+i*.04,.051,at,i*.039);
@@ -385,7 +395,7 @@ function mixAudio(game,me){
   if(!ctx)return;
   const time=game.elapsed;
   const z=game.zasvet;
-  if(z&&time>nextPalm&&dist(camera.position,z)<23&&['patrol','chase','rise','ceiling','flee'].includes(z.phase)){
+  if(z&&!z.respawnAt&&time>nextPalm&&dist(camera.position,z)<23&&['patrol','chase','rise','ceiling','flee'].includes(z.phase)){
     const high=z.ceiling>.1;
     if(z.phase==='patrol'){foot(z,.63);foot({x:z.x+.52,z:z.z-.23},.39);}
     else{
@@ -415,7 +425,7 @@ function mixAudio(game,me){
       footMarks.set(p.id,p.steps);
     }
   }
-  const distances=game.enemies.map(m=>dist(m,me)),distTo=Math.min(...distances);
+  const distances=game.enemies.map(m=>m.respawnAt?Infinity:dist(m,me)),distTo=Math.min(...distances);
   if(distTo<16&&time>lastBeat){
     const gain=.12+.4*(1-distTo/16);
     effect(82,40,.25,gain);
