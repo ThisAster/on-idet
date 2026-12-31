@@ -226,6 +226,9 @@ function schoolCore() {
     };
   }
   const hitsSolid=segmentIndex(solid),hitsVision=segmentIndex(vision);
+  function clearSegment(g,a,b,pad){
+    return !hitsSolid(a,b,pad)&&!doorPanels(g).some(o=>hit(a,b,o,pad));
+  }
   // The source flags only remove a prop from its original mount. Possession
   // and the item currently in hand belong to one player, even in co-op.
   const lockTools=[
@@ -827,7 +830,7 @@ function schoolCore() {
       const dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
       const dot=-(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))/Math.max(len,.001);
       if((dot<.72&&len>.18)||len>1.75||len+.4*(1-dot)>score)continue;
-      if(hitsSolid(p,q,.06)||doorPanels(g).some(o=>hit(p,q,o,.06)))continue;
+      if(!clearSegment(g,p,q,.06))continue;
       best=q;score=len+.4*(1-dot);
     }
     return best;
@@ -1766,7 +1769,7 @@ function schoolCore() {
     levels,roster,cellBoost,jumpDuration,jumpHeight,seats,goal,sites,pack,photosAt,guardKey,lockTools,lockGates,gateTool,mirrors,breaker,radio,stage,isDark,nearbyZone,talk,speed,
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
-    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
+    stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,clearSegment,
     hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,enemyVisible,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
 

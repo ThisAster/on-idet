@@ -302,11 +302,13 @@ function movementInput(){
     key('ShiftLeft')||key('ShiftRight'),key('ControlLeft')||key('ControlRight')||key('KeyC'),key('KeyE'),braced];
 }
 function renderRound(g,dt,t){
-  if(network)updateJumps(network,g,performance.now());
+  const now=performance.now();
+  if(network)updateJumps(network,g,now);
   const p=myself();
   if(network)for(const q of g.players)if(q!==p)core.easeLean(g,q,q.targetLean??q.lean,dt);
   const active=playing();
   const viewer=viewTarget(g,p);
+  const pose=(network&&spectatorPose(network,g,viewer===p?null:viewer,now))||viewer;
   lockerLens(viewer.hidden);
   if(active){
     const key=k=>Number(pin===null&&keys.has(k));
@@ -341,12 +343,12 @@ function renderRound(g,dt,t){
     bob=0;
   }else{
     bob+=((viewer.moving>0&&!viewer.jump?1:0)-bob)*Math.min(1,dt*14);
-    walking=viewer.steps*2.41;
-    const height=core.floorY(viewer)+(viewer.crouch?1.05:1.595);
+    walking=pose.steps*2.41;
+    const height=core.floorY(pose)+1.595-.545*(pose.duck??Number(viewer.crouch));
     const wobble=core.stumble(viewer,g.elapsed);
-    const eye=core.eyes(g,viewer);
+    const eye=core.eyes(g,pose);
     camera.position.set(eye.x,height-.18*eye.lean**2+.13*wobble+.034*Math.sin(walking)*bob+core.jumpHeight(viewer.jump),eye.z);
-    camera.rotation.set(viewer===p?pitch:viewer.pitch,viewer===p?yaw:viewer.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
+    camera.rotation.set(viewer===p?pitch:pose.pitch,viewer===p?yaw:pose.yaw,.071*wobble*(viewer.shove?.side||0)-.245*eye.lean,'YXZ');
   }
   const held=viewer.captive==='hold'&&g.zasvet,stun=Math.max(0,(viewer.stunUntil||0)-g.elapsed);
   if(held){

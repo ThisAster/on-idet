@@ -50,6 +50,56 @@ function updateJumps(net,g,now){
     if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
   }
 }
+// Render the remote camera between packets, keeping the actual player intact
+// for visibility, voice, interactions and the next delta. Never extrapolate.
+function cameraKeyframe({x,z,yaw,pitch,steps,crouch}){
+  return {x,z,yaw,pitch,steps,duck:Number(crouch)};
+}
+function sampleCamera(track,now){
+  const {from,to,at,period}=track;
+  const t=Math.max(0,(now-at)/period);
+  if(from===to||t>=2.5)return to;
+  // Follow a steady walk almost linearly. Ease the final part of the step
+  // so a late packet doesn't produce a hard stop, or an overshoot at a wall.
+  const k=t<.7?t:1-.3*Math.exp((.7-t)/.3);
+  const turn=to.yaw-from.yaw;
+  return {
+    x:from.x+(to.x-from.x)*k,z:from.z+(to.z-from.z)*k,
+    yaw:from.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*k,
+    pitch:from.pitch+(to.pitch-from.pitch)*k,
+    steps:from.steps+(to.steps-from.steps)*k,
+    duck:from.duck+(to.duck-from.duck)*k
+  };
+}
+function spectatorPose(net,g,q,now){
+  if(!q||q.hidden>=0||q.cam>=0||q.captive||q.stunUntil>g.elapsed||g.end){
+    net.spectator=null;
+    return q;
+  }
+  const at=net.last;
+  let track=net.spectator;
+  if(!track||track.id!==q.id||track.round!==net.round||at-track.packet>750||now-track.rendered>750){
+    const pose=cameraKeyframe(q);
+    track=net.spectator={id:q.id,round:net.round,from:pose,to:pose,at,packet:at,period:85};
+  }else if(track.packet!==at){
+    const prev=track.to,to=cameraKeyframe(q);
+    // The observer can poll faster than the player. A duplicate sample
+    // must not restart an unfinished move or slow down a turn.
+    if(to.x!==prev.x||to.z!==prev.z||to.yaw!==prev.yaw||to.pitch!==prev.pitch||to.duck!==prev.duck||to.steps!==prev.steps){
+      const from=sampleCamera(track,at);
+      // Ignore time standing still when estimating the next update interval.
+      const gap=at-track.at>600?at-track.packet:at-track.at;
+      const span=core.clamp(gap,45,380);
+      track.period=from===prev?span:.7*track.period+.3*span;
+      track.at=at;track.from=from;track.to=to;
+    }
+    // Doors can close during a blend even if the player is already still.
+    if(track.from!==track.to&&(core.dist(track.from,q)>3||!core.clearSegment(g,track.from,q,.15)))track.from=track.to;
+    track.packet=at;
+  }
+  track.rendered=now;
+  return {...q,...sampleCamera(track,now)};
+}
 function wakeRoom(net){
   if(!net.secret)return;
   if(net.inFlight){net.urgent=true;return;}
