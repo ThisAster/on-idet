@@ -163,7 +163,7 @@ for(const side of [-1,1]){
 }
 const ground=pool(scene,0,.01,0,1.44,1.51);
 const lampLight=halo(person,-.31,1.1,-.38,.54,.54,0xffd791,.78);
-return {person,jacket,legs,arms,hands,ground,lampLight,extraPockets};
+return {person,jacket,head,pack,legs,arms,hands,ground,lampLight,extraPockets};
 }
 const avatars=core.palette.map((_,i)=>avatar(i));
 bake();

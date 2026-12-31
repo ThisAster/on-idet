@@ -632,5 +632,5 @@ function update(g,viewer,dt,t){
     o.bag.visible=core.hasSatchel(g,viewer);
   }
 }
-return {update};
+return {update,faceSet,trunk};
 })();

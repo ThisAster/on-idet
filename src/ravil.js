@@ -264,5 +264,5 @@ const ravil=(()=>{
       }
     }
   }
-  return {update};
+  return {update,heads:actors.map(a=>a.head)};
 })();

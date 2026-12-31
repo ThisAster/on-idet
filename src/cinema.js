@@ -482,7 +482,7 @@ const {renderCinema,clearCinema}=(()=>{
   }
 
   function cast(players){
-    const signature=JSON.stringify(players.map(p=>[p.id,p.color,p.name,p.hp]));
+    const signature=Number(!!winter.art)+JSON.stringify(players.map(p=>[p.id,p.color,p.name,p.hp]));
     if(signature===roster)return;
     for(const a of actors){a.person.removeFromParent();a.shadow.removeFromParent();}
     roster=signature;
@@ -731,6 +731,7 @@ const {renderCinema,clearCinema}=(()=>{
     else if(sequence==='lost')classroom(t);
     else ending(t);
     set.drops.position.set(camera.position.x,-((t*13)%12),camera.position.z);
+    if(winter.art)winter.art.movie(set,t);
     const before=[light.value,outage.value,emergency.value];
     light.value=0;outage.value=1-set.room.value.y;emergency.value=0;
     renderer.render(set.stage,camera);

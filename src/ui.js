@@ -167,7 +167,7 @@ function home(){
   gameState=null;illusion=null;blackout=0;watch=0;
   lockerLens(-1);
   $('panic').hidden=true;$('camView').hidden=true;
-  display('main',tag('Школа закрыта с 1998 года')+'<h1>ОН ИДЁТ</h1>'+
+  display('main',tag('<span class="ordinary">Школа закрыта с 1998 года</span><span class="winterTitle">Последний утренник</span>')+'<h1>ОН ИДЁТ</h1>'+
     '<p>С телефона отца пришло сообщение.<br>Он просит подвезти его и какого-то мальчика.</p><nav>'+
     button('solo','Одиночная игра',true)+button('online','Сетевая игра')+button('settings','Настройки')+
     fullscreenButton()+'</nav>');

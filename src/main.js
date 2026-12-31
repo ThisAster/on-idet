@@ -1,4 +1,7 @@
 bake();
+const winter=schoolWinter(buildWinter);
+winter.tick();
+syncWinterTime(winter);
 function shock(duration=.58){
   clearTimeout(scareTimer);
   const el=$('panic');
@@ -180,6 +183,7 @@ function environment(g,t,dt){
   outage.value=blackout>t||core.isDark(g)||g.power?1:dim;
   emergency.value=g.power?1:0;
   animateSchool(g,t,dt,roomTime,options.flicker);
+  winter.art?.animate(t,options.flicker);
   exitGlow.material.color.setHex(g.power?0x3aff80:0xff301e);
   motes.position.set(camera.position.x+.15*Math.sin(.28*t),.16*Math.sin(.4*t),camera.position.z);
 }
@@ -394,8 +398,8 @@ function menuScene(t,dt){
   canvas.classList.remove('dazed');
   lockerLens(-1);
   camera.position.set(-17.8+.23*Math.sin(t*.23),1.49,-16);
-  camera.rotation.set(-.067+.012*Math.sin(.53*t),PI/2+.18+.042*Math.cos(t*.17),0,'YXZ');
-  titleFace.x=-23.63+.84*Math.sin(.36*t);
+  camera.rotation.set(-.067+.012*Math.sin(.53*t),PI/2+(winter.art ? .225 : .18)+.042*Math.cos(t*.17),0,'YXZ');
+  titleFace.x=winter.art?-21.74+.28*Math.sin(.36*t):-23.63+.84*Math.sin(.36*t);
   titleFace.mode=Math.sin(t*.45)>.76?2:0;
   titleFace.z=-16.92-.07*Math.sin(t);
   light.value=.58;lamp.visible=false;flashFace.visible=false;
@@ -453,6 +457,7 @@ function cinematicFrame(g,dt){
 
 let last=performance.now(),stamp=last,frames=0;
 function frame(now) {
+  winter.tick();
   teamLight.count.value=0;
   const dt=clamp((now-last)/1000,0,.2);last=now;total+=dt;
   if(!gameState||!cinematicFrame(gameState,dt)){
