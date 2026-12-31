@@ -258,7 +258,7 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="keyGuide">Tab　Инвентарь<br>J　Журнал<br>Esc　Меню</div>
 </div>
 <div id="skip" hidden><span id="votes"></span><progress id="skipMeter" max="1"></progress></div><div id="panic" hidden></div>
-<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 213f3602</div></div>
+<div id="screen" class="title"><div id="panel"><div class="tag">23:47</div><h1>ОН ИДЁТ</h1><p>Загружаем школу…</p></div><div id="clock">23:47:00</div><div id="buildId">Сборка 11f4cf67</div></div>
 <div id="error" hidden>Не удалось загрузить 3D. Открой игру в Chrome или Firefox с поддержкой WebGL.</div>
 <script>/*
 The MIT License
@@ -603,7 +603,17 @@ function schoolHunt(api){
       }
       goal=h.escape;
     }
-    walkZ(g,z,goal,dt,z.phase==='flee'?7.4:3.42*(g.d===3?1.4:1.2));
+    const pace=(g.d===3?5.05:4.35)*(g.power?1.15:1);
+    walkZ(g,z,goal,dt,z.phase==='flee'?7.4:pace);
+  }
+  function running(g,p){
+    // Sample an actual footfall. A silent change of direction cannot update it.
+    const z=g.zasvet,h=g.hunt.z,t=g.elapsed;
+    if(z.phase!=='patrol'||z.coolUntil>t||h.listenAt>t||p.jump>0||!alive(p))return;
+    const range=(g.d===3?14:10)*(blocked(z,p,g)?.5:1);
+    if(dist(z,p)>range)return;
+    h.noise={...point(p),until:t+3.5};
+    h.listenAt=t+1.25;
   }
   function retreat(g,z,p){
     const h=g.hunt.z;
@@ -706,7 +716,8 @@ function schoolHunt(api){
     if(z.litBy!==lit?.id)z.focus=0;
     z.litBy=lit?.id??null;
     z.focus=lit?Math.min(1,(z.focus||0)+dt/.75):0;
-    return lit&&z.focus>=1?lit:players.find(p=>alive(p)&&canSee(g,z,p)&&dist(p,z)<(g.power?16:6));
+    const sight=(g.d===3?8:7)+(g.power?2:0);
+    return lit&&z.focus>=1?lit:players.find(p=>alive(p)&&dist(p,z)<sight&&canSee(g,z,p));
   }
   function transform(g,z,p){
     const h=g.hunt.z;
@@ -770,7 +781,7 @@ function schoolHunt(api){
   function stepZ(g,z,dt){
     const t=g.elapsed,h=g.hunt.z,age=t-z.since;
     const runners=g.players.filter(p=>p.hp==='up').sort((a,b)=>dist(z,a)-dist(z,b));
-    const pace=5.65*(g.d===3?1.30:1.15);
+    const pace=g.d===3?8:7.15;
     let p=runners.find(p=>p.id===z.target);
     z.rest=Math.max(0,z.rest-dt);z.repath-=dt;
     g.trail=g.trail.filter(s=>s.until>t);
@@ -875,7 +886,7 @@ function schoolHunt(api){
     victims(g);
     stepZ(g,g.zasvet,dt);
   }
-  return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,finish};
+  return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,running,finish};
 }
 if(typeof module!=='undefined')module.exports=schoolHunt;
 
@@ -1308,6 +1319,21 @@ function schoolCore() {
     return hitsVision(a,b)||doorPanels(g).some(o=>hit(a,b,o))||
       (steamAt(g.elapsed)>.68&&hit(a,b,steamCloud)&&dist(a,b)>2.5);
   }
+  // Hide the whole rig, including protruding limbs, when its centre is
+  // occluded. Cast from the rendered eye (also covers leaning and CCTV).
+  function enemyVisible(g,eye,point,hidden=-1){
+    const b=lockers[hidden];
+    if(b&&inside(eye,b,0)){
+      // Start on the outside of our own vent. The slats still depth-test.
+      const dz=b.z+b.front*(b.d/2+.005)-eye.z;
+      const t=dz/(point.z-eye.z);
+      if(!(t>0&&t<1))return false;
+      const x=eye.x+(point.x-eye.x)*t;
+      if(Math.abs(x-b.x)>b.w/2)return false;
+      eye={x,z:eye.z+dz};
+    }
+    return !blocked(eye,point,g);
+  }
   function roomAt(p){
     return rooms.findIndex(([,a,b,c,d])=>p.x>a&&p.z>b&&p.x<c&&p.z<d);
   }
@@ -1534,14 +1560,14 @@ function schoolCore() {
       if(d<range)hear(g,m,point,lock?Math.max(7,3+1.25*d/levels[g.d].patrol):7);
     }
   }
-  const pursuing=(g,m)=>g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  const pursuing=m=>m.state==='chase'||m.target!=null||m.seen>0;
   // A throw can outlast a chase. Remember which hunters were already in pursuit
   // at launch, without suppressing the noise for the others.
-  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(g,m)?bits|(1<<i):bits,0);
+  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(m)?bits|(1<<i):bits,0);
   function distract(g,point,range,ignore=0,muffle=false){
     const d=levels[g.d];
     g.enemies.forEach((m,i)=>{
-      if((ignore&(1<<i))||pursuing(g,m))return;
+      if((ignore&(1<<i))||pursuing(m))return;
       const distance=dist(m,point);
       if(distance>=range*d.hearing*(muffle&&blocked(m,point,g)?.5:1))return;
       if(g.hunt&&(point.thrown||point===g.ball)&&hunt.doubt(g,m,point))return;
@@ -1672,6 +1698,7 @@ function schoolCore() {
       p.last=p.steps;
       const water=p.z>26,grate=p.run&&p.x>23&&p.z<-18&&p.z>-34;
       if(water||grate||p.run)attract(g,p,grate?29:water?(p.crouch?8:21):17);
+      if(p.run&&g.zasvet&&g.hunt)hunt.running(g,p);
       if(grate||water)emit(g,water?'splash':'metal',p,p.id);
     }
   }
@@ -2185,7 +2212,7 @@ function schoolCore() {
   }
   function canSee(g,m,p){
     if(p.hp!=='up'||p.hidden>=0||p.safe>0||p.captive||p.stunUntil>g.elapsed)return false;
-    const range=p.crouch&&!p.torch?5:12+stage(g)*3;
+    const range=p.crouch&&!p.torch?5:g.power?(p.torch?20:16):12+stage(g)*3;
     const visible=q=>dist(m,q)<range&&!blocked(m,q,g);
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
@@ -2387,7 +2414,9 @@ function schoolCore() {
   }
   function speed(g,hunt,m=g.enemies[0]){
     const d=levels[g.d];
-    return m.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
+    if(m.dash>0)return d.rush;
+    if(!hunt)return d.patrol*(g.power?1.3:1);
+    return g.power?d.final:d.hunt+.36*stage(g);
   }
   function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
@@ -2448,7 +2477,7 @@ function schoolCore() {
     listen(g,m);
     if(m.rest>0)return;
     const live=g.players.filter(p=>p.hp==='up'&&p.hidden<0&&p.safe<=0&&!p.captive&&!p.stunUntil).sort((a,b)=>dist(a,m)-dist(b,m));
-    const retreat=m.retreatUntil>time&&!g.power;
+    const retreat=m.retreatUntil>time;
     const target=retreat?null:live.find(p=>canSee(g,m,p)&&!hunt.ignore(g,m,p));
     const tactic=hunt.think(g,m,target);
     let goal=null;
@@ -2459,7 +2488,7 @@ function schoolCore() {
           m.watch=time+1.6;m.nextTactic=time+18;
         }
       }
-      goal=target;m.last={x:target.x,z:target.z};m.seen=level>=2?5:3.3;
+      goal=target;m.last={x:target.x,z:target.z};m.seen=g.power?3:level>=2?5:3.3;
       m.target=target.id;m.state='chase';m.noise=null;
       if(!m.inspect?.seen)m.inspect=null;
       else m.inspect.wait=0;
@@ -2478,8 +2507,7 @@ function schoolCore() {
             m.inspect=null;m.noise=null;m.rest=.58;return;
           }
         }
-      }else if(g.power&&live.length)goal=live[0];
-      else if(tactic)goal=tactic;
+      }else if(tactic)goal=tactic;
       else if(m.checkPanel){
         goal=breaker;m.seen=0;
         if(dist(m,goal)<1.1){m.checkPanel=false;m.rest=2;m.noise=null;}
@@ -2631,7 +2659,7 @@ function schoolCore() {
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
-    hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
+    hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,enemyVisible,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
 
 if (typeof module !== 'undefined') module.exports = schoolCore;
@@ -2865,6 +2893,10 @@ function rasterRenderer(surface){
         }else if(kind===8){
           f=1;ambient=scale*1.25;warm=red;cool=0;cone=0;
         }else if(kind===9)ambient+=.16;
+        if(d<2&&(kind<6||kind===9||kind===12)){
+          const proximity=Math.min(1,Math.max(0,(2-d*Math.sqrt(1+sx*sx+sy*sy))/1.62));
+          ambient=Math.max(ambient,.265*proximity*proximity*(3-2*proximity));
+        }
         const fog=1/(1+d*.037);
         const k=fog*edge*f;
         pixels[address]=(tint>>16)*k*(ambient*.84+warm+cool*.56+cone*1.04)+spec*195+(1-fog)*10;
@@ -3211,6 +3243,12 @@ void main(){
     shade=vec3(.54,.57,.65)+n.y*.25;
     spec+=vec3(.15,.18,.2)*pow(max(0.,dot(mat3(viewMatrix)*n,normalize(vec3(.32,.93,.1)))),20.);
     torchPower=0.;
+  }
+  // A small neutral floor for nearby surfaces, even in a blackout. No
+  // change to lights, face effects, held props or the flashlight beam.
+  if(kind<5.5||(kind>8.5&&kind<9.5)||(kind>11.5&&kind<13.5)){
+    float closeFill=1.-smoothstep(.38,2.,dist);
+    shade=max(shade,vec3(.236,.265,.303)*closeFill);
   }
   shade+=vec3(1.19,.982,.689)*torchPower;
   vec3 col=(base*shade+spec)*ao;
@@ -4839,8 +4877,11 @@ const ravil=(()=>{
       sphere.center.set(pos.x,floor+1.68,pos.z);
       bounds.min.set(pos.x-2.65,floor+.008,pos.z-2.65);
       bounds.max.set(pos.x+2.65,floor+3.44,pos.z+2.65);
-      root.visible=frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds);
+      root.visible=frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds)&&
+        core.enemyVisible(g,cam,m,viewer?.hidden);
       if(!root.visible){actor.last=-Infinity;continue;}
+      // Network interpolation must not drag a visible head through a corner.
+      if(blend<1&&!core.enemyVisible(g,cam,pos,viewer?.hidden)){pos.x=m.x;pos.z=m.z;}
 
       let seats=0;
       if(pos.z< -38&&abs(pos.x)<10)for(const row of core.seats){
@@ -6118,7 +6159,7 @@ function setRules(){
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
     const group=core.roster(d,network?.members.length||1);
-    $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет замечает свет, ползает по потолку и хватает игроков.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет ломает двери.'][d]+
+    $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет слышит бег, замечает свет и нападает с потолка.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет слышит бег и ломает двери.'][d]+
       (group.zasvet&&network?' При захвате свети Засвету в очки. У тебя 2 секунды.':'')+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
       ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';
@@ -6779,15 +6820,15 @@ const voice=(()=>{
   const supported=()=>typeof RTCPeerConnection==='function'&&typeof AudioContext==='function';
   const now=()=>performance.now();
   let mic=null,held=false,muted=false,level=0,meter=0,pending=false,error='',session=0;
-  let mode='hold',threshold=50,device='',expanded=false,devices=[];
+  let mode='auto',threshold=50,device='',expanded=false,devices=[];
   let id=0,peers=[],ice=null,renew=0,lastSync=-Infinity,timer=0,serial=0,ack=0,outbox=[];
   let generation=0,installed=false,lastState='',lastMix=0;
   const live=()=>now()-lastSync<2600;
-  const inputActive=()=>mic&&!muted&&!document.hidden&&live();
+  const inputActive=()=>mic&&!muted&&live();
   const allowed=()=>inputActive()&&(mode==='auto'||held);
   const output=()=>allowed()?level:0;
   const peerInfo=who=>peers.find(p=>p[0]===who);
-  const stage=(g,p)=>!g?'lobby':!p||p.hp==='out'||p.hp==='dead'?'spectator':g.intro>0||g.end?'scene':'live';
+  const stage=(g,p)=>!g?'lobby':g.end?'scene':!p||p.hp==='out'?'spectator':g.intro>0?'scene':'live';
 
   function install(){
     if(installed)return;
@@ -6890,17 +6931,17 @@ const voice=(()=>{
     const canListen=supported()&&window.isSecureContext;
     const help=!canListen?'Для голосового чата нужен браузер с WebRTC и защищённое соединение HTTPS.':
       !supportedHere?'Микрофон недоступен. Ты можешь слышать команду.':
-      mic?(mode==='hold'?'Удерживай V, чтобы говорить. ':'Голос передаётся при разговоре. ')+
-        'M · '+(muted?'включить':'заглушить')+' микрофон. Равиль слышит разговоры.':
-      'Микрофон включается только с твоего разрешения. Ты можешь слушать команду без микрофона.';
+      (mic?'M · '+(muted?'включить':'заглушить')+' микрофон. ':'Микрофон включается с твоего разрешения. ')+
+      (mode==='hold'?'Для разговора удерживай V в игре. ':'В авторежиме тебя слышно и на другой вкладке. ')+
+      'После гибели команда тебя слышит, враги — нет.';
     const html='<details id="voicePanel"'+(expanded?' open':'')+'><summary id="voiceSummary">Голосовой чат</summary>'+
       '<div class="voiceInfo">'+help+'</div>'+
       '<div class="voiceInfo" id="voiceError" role="status">'+safeText(error)+'</div>'+
       (supportedHere?'<div class="voiceActions"><button id="voiceEnable" type="button"'+(pending?' disabled':'')+'>'+
       (pending?'Ждём разрешение…':mic?'Отключить микрофон':'Включить микрофон')+'</button>'+
       (mic?'<button id="voiceMute" type="button">'+(muted?'Включить звук':'Заглушить себя')+'</button>':'')+'</div>':'')+
+      (supportedHere?'<label>Передача<select id="voiceMode"><option value="auto">Автоматически</option><option value="hold">По удержанию V</option></select></label>':'')+
       (mic?'<label>Микрофон<select id="voiceInput"><option value="">Системный</option>'+inputs+'</select></label>'+
-      '<label>Передача<select id="voiceMode"><option value="hold">По удержанию V</option><option value="auto">Автоматически</option></select></label>'+
       '<label>Чувствительность<span><input type="range" id="voiceSensitivity" min="0" max="100" value="'+threshold+'"><output>'+threshold+'</output></span></label>'+
       '<label>Уровень микрофона<progress max="100" id="voiceMeter" value="0"></progress></label>':'')+
       (canListen&&peersHtml?'<div class="voiceMix"><div class="voiceInfo">Громкость товарищей у тебя · 0% выключает звук</div>'+peersHtml+'</div>':'')+
@@ -6913,13 +6954,15 @@ const voice=(()=>{
       expanded=true;
       if(mic){release();error='';panel();}else enable('');
     };
+    if($('voiceMode')){
+      $('voiceMode').value=mode;
+      $('voiceMode').onchange=e=>{mode=e.target.value;stopSpeech();panel();};
+    }
     if(mic){
       $('voiceMute').onclick=toggle;
       $('voiceInput').value=device;
       $('voiceInput').disabled=pending;
       $('voiceInput').onchange=e=>enable(e.target.value);
-      $('voiceMode').value=mode;
-      $('voiceMode').onchange=e=>{mode=e.target.value;stopSpeech();panel();};
       $('voiceSensitivity').oninput=e=>{
         threshold=+e.target.value;
         e.target.nextElementSibling.textContent=threshold;
@@ -6952,10 +6995,44 @@ const voice=(()=>{
     generation++;pending=false;stopSpeech();meter=0;
     if(!mic)return;
     mic.track.onended=null;
+    if(mic.worklet){mic.worklet.port.onmessage=null;mic.worklet.port.postMessage('stop');mic.worklet.port.close();}
     mic.track.stop();mic.out.stop();
     for(const node of mic.nodes)node.disconnect();
     mic=null;
     for(const link of links.values())replace(link);
+  }
+  // Background tabs can have their JS timers clamped to one tick a second.
+  // Compute a 20 ms RMS window on the audio thread instead. Only the mean
+  // power reaches the gate. The original analyser is the compatibility path.
+  let meterModule;
+  async function audioMeter(){
+    if(!ctx.audioWorklet||typeof AudioWorkletNode!=='function')return null;
+    try{
+      if(!meterModule){
+        const code=`class VoiceMeter extends AudioWorkletProcessor {
+          constructor(){super();this.sum=0;this.samples=0;this.port.onmessage=()=>{this.stopped=true;};}
+          process(inputs,outputs){
+            if(this.stopped)return false;
+            const input=inputs[0][0];
+            if(input){
+              outputs[0][0].set(input);
+              for(let i=0;i<input.length;i++)this.sum+=input[i]*input[i];
+              this.samples+=input.length;
+              if(this.samples>=sampleRate/50){
+                this.port.postMessage(this.sum/this.samples);
+                this.samples=this.sum=0;
+              }
+            }
+            return true;
+          }
+        }
+        registerProcessor('voice-meter',VoiceMeter);`;
+        const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+        meterModule=ctx.audioWorklet.addModule(url).finally(()=>URL.revokeObjectURL(url));
+      }
+      await meterModule;
+      return new AudioWorkletNode(ctx,'voice-meter',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1]});
+    }catch{return null;}
   }
   async function enable(selected){
     const token=++generation;
@@ -6968,6 +7045,8 @@ const voice=(()=>{
         echoCancellation:true,noiseSuppression:true,autoGainControl:false
       },video:false});
       if(token!==generation||!network){stream.getTracks().forEach(t=>t.stop());return;}
+      const worklet=await audioMeter();
+      if(token!==generation||!network){worklet?.port.postMessage('stop');worklet?.port.close();stream.getTracks().forEach(t=>t.stop());return;}
       const track=stream.getAudioTracks()[0];
       const source=ctx.createMediaStreamSource(stream),filter=ctx.createBiquadFilter();
       filter.type='highpass';filter.frequency.value=110;
@@ -6975,15 +7054,17 @@ const voice=(()=>{
       const delay=ctx.createDelay(.2);delay.delayTime.value=.09;
       const sink=ctx.createMediaStreamDestination(),out=sink.stream.getAudioTracks()[0];
       out.enabled=false;
-      source.connect(filter);filter.connect(analyser);analyser.connect(delay);delay.connect(sink);
+      const detector=worklet||analyser;
+      source.connect(filter);filter.connect(detector);detector.connect(delay);delay.connect(sink);
       const remainMuted=mic&&muted;
       release();
       device=selected;muted=!!remainMuted;track.enabled=!muted;
-      mic={track,out,analyser,nodes:[source,filter,analyser,delay,sink],buf:new Float32Array(analyser.fftSize),
+      mic={track,out,analyser,worklet,nodes:[source,filter,detector,delay,sink],buf:new Float32Array(analyser.fftSize),
         floor:-68,rise:0,hold:0,steady:0,steadyDb:-90};
       track.onended=()=>{release();error='Микрофон отключён. Проверь устройство.';refreshPanel();};
       for(const link of links.values())replace(link);
       const owner=mic;
+      if(worklet)worklet.port.onmessage=event=>{if(owner===mic)detect(now(),event.data);};
       try{
         const all=await navigator.mediaDevices.enumerateDevices();
         if(mic===owner)devices=all.filter(d=>d.kind==='audioinput'&&d.deviceId);
@@ -6999,13 +7080,17 @@ const voice=(()=>{
   }
   // The meter measures local input even before V is pressed. The gate, HUD
   // and noise message use only the post-threshold level.
-  function detect(t){
+  function detect(t,power){
     if(!mic||!inputActive()){meter=0;stopSpeech();return;}
     const m=mic;
-    m.analyser.getFloatTimeDomainData(m.buf);
-    let power=0;
-    for(const value of m.buf)power+=value*value;
-    const db=10*Math.log10(Math.max(1e-9,power/m.buf.length));
+    if(power===undefined){
+      if(m.worklet)return;
+      m.analyser.getFloatTimeDomainData(m.buf);
+      power=0;
+      for(const value of m.buf)power+=value*value;
+      power/=m.buf.length;
+    }
+    const db=10*Math.log10(Math.max(1e-9,power));
     const floor=Math.max(-65,db);
     m.floor+=(floor-m.floor)*(floor<m.floor?.12:db<m.floor+12?.045:.0015);
     // A fan or hum can stay above the selected gate. Ignore such steady
@@ -7043,7 +7128,7 @@ const voice=(()=>{
       const channel=stage(g,me);
       let gain=voiceGain(who)/100,pan=0,wall=false;
       if(!live()||!peerInfo(who)||channel!==stage(g,other))gain=0;
-      else if(channel==='live'){
+      else if(channel==='live'&&me.hp!=='dead'&&other.hp!=='dead'){
         const dx=other.x-me.x,dz=other.z-me.z;
         const d=Math.hypot(dx,dz);
         wall=core.blocked(me,other,g)||other.hidden>=0||me.hidden>=0;
@@ -7162,7 +7247,7 @@ const voice=(()=>{
     for(const who of links.keys())drop(who);
     release();volumes.clear();retry.clear();
     id=serial=ack=session=renew=0;peers=[];outbox=[];ice=null;
-    device=lastState=error='';devices=[];lastSync=-Infinity;muted=expanded=false;mode='hold';
+    device=lastState=error='';devices=[];lastSync=-Infinity;muted=expanded=false;
     if(installed)$('talkState').hidden=$('talkKeys').hidden=true;
   }
   window.addEventListener('keydown',e=>{
@@ -7173,8 +7258,12 @@ const voice=(()=>{
   window.addEventListener('keyup',e=>{
     if(e.code==='KeyV'&&mode==='hold'){stopSpeech();redraw();}
   });
-  window.addEventListener('blur',stopSpeech);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech();});
+  function leaveFocus(){
+    // A key-up can be delivered to a different application.
+    if(mode==='hold')stopSpeech();
+  }
+  window.addEventListener('blur',leaveFocus);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)leaveFocus();});
   return {close,panel,wave,level:output,packet,response,offline};
 })();
 
@@ -8987,12 +9076,13 @@ let lastZ=null,travel=0,vel=0,lastTime=-1;
 function update(g,viewer,dt,t){
   const z=g.zasvet;
   const live=z&&!g.end&&!g.intro;
-  rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39;
+  const visible=point=>core.enemyVisible(g,camera.position,point,viewer?.hidden);
+  rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39&&visible(z);
   const d=live&&g.decoy;
   const rushing=live&&z.phase==='hold'&&g.elapsed-z.since<.34;
   for(const [i,o] of tracers.entries()){
     const trace=live&&z.phase==='chase'&&options.glitch!==false&&(t+i*.35)%1.77<.42;
-    o.root.visible=!!(i===0?d:(trace||rushing)&&dist(z,camera.position)<25);
+    o.root.visible=!!(i===0?d&&visible(d):rig.visible&&(trace||rushing)&&dist(z,camera.position)<25);
     if(!o.root.visible)continue;
     const loc=i?z:d;
     o.root.position.set(loc.x,core.floorY(loc),loc.z);
@@ -9000,6 +9090,7 @@ function update(g,viewer,dt,t){
     if(i){
       const lunge=rushing?clamp((g.elapsed-z.since)/.34,0,1):0;
       o.root.translateX(o.s*(.88-.48*lunge));o.root.translateZ(-.93-i*.52+lunge*2.35);
+      if(!visible(o.root.position)||core.blocked(z,o.root.position,g)){o.root.visible=false;continue;}
       o.root.rotateX(.21+lunge*.37);
     }
     o.neck.position.set(.03,1.79,0);
@@ -9008,10 +9099,10 @@ function update(g,viewer,dt,t){
   }
   traps.forEach((o,i)=>{
     const s=live&&g.shards?.[i];
-    o.visible=!!s;
+    o.visible=!!s&&visible(s);
     if(s){o.position.set(s.x,core.floorY(s)+1.23,s.z);o.lookAt(camera.position);}
   });
-  const a=live&&g.shatter?g.elapsed-g.shatter.at:2;
+  const a=live&&g.shatter&&visible(g.shatter)?g.elapsed-g.shatter.at:2;
   fragment.visible=a>=0&&a<.32;
   if(fragment.visible){
     fragment.position.set(g.shatter.x,core.floorY(g.shatter)+1.23-a*a*3,g.shatter.z);
@@ -9034,6 +9125,7 @@ function update(g,viewer,dt,t){
   const blend=reset||hold?1:till;
   rig.position.x+=(z.x-rig.position.x)*blend;
   rig.position.z+=(z.z-rig.position.z)*blend;
+  if(blend<1&&!visible(rig.position)){rig.position.x=z.x;rig.position.z=z.z;}
   rig.position.y=core.floorY(z)+3.31*k;
   const diff=z.yaw-rig.rotation.y;
   rig.rotation.set(0,rig.rotation.y+Math.atan2(sin(diff),cos(diff))*blend,k*PI,'YXZ');
@@ -9216,13 +9308,13 @@ function renderActors(g,p,viewer,dt,t){
   const cam=camera.position;
   ravil.update(g,viewer,dt,t,options);
   zasvetModel.update(g,viewer,dt,t);
-  phantom.visible=!!g.ghost;
+  phantom.visible=!!g.ghost&&core.enemyVisible(g,cam,g.ghost,viewer?.hidden);
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);
   }
   if(illusion&&illusion.until<t)illusion=null;
-  flashFace.visible=!!illusion;
-  if(illusion){
+  flashFace.visible=!!illusion&&core.enemyVisible(g,cam,illusion,viewer?.hidden);
+  if(flashFace.visible){
     const zoom=surveillance?clamp((illusion.until-t)/1.2,.26,1):1;
     flashFace.position.set(cam.x+(illusion.x-cam.x)*zoom,surveillance?cam.y-.32*zoom:core.floorY(illusion)+1.57,cam.z+(illusion.z-cam.z)*zoom);flashFace.lookAt(cam);
   }

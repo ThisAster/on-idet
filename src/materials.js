@@ -312,6 +312,12 @@ void main(){
     spec+=vec3(.15,.18,.2)*pow(max(0.,dot(mat3(viewMatrix)*n,normalize(vec3(.32,.93,.1)))),20.);
     torchPower=0.;
   }
+  // A small neutral floor for nearby surfaces, even in a blackout. No
+  // change to lights, face effects, held props or the flashlight beam.
+  if(kind<5.5||(kind>8.5&&kind<9.5)||(kind>11.5&&kind<13.5)){
+    float closeFill=1.-smoothstep(.38,2.,dist);
+    shade=max(shade,vec3(.236,.265,.303)*closeFill);
+  }
   shade+=vec3(1.19,.982,.689)*torchPower;
   vec3 col=(base*shade+spec)*ao;
   col=mix(col,vec3(.043,.079,.128)*(1.-.52*outage),1.-exp(-dist*.031));

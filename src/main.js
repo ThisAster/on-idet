@@ -144,13 +144,13 @@ function renderActors(g,p,viewer,dt,t){
   const cam=camera.position;
   ravil.update(g,viewer,dt,t,options);
   zasvetModel.update(g,viewer,dt,t);
-  phantom.visible=!!g.ghost;
+  phantom.visible=!!g.ghost&&core.enemyVisible(g,cam,g.ghost,viewer?.hidden);
   if(phantom.visible){
     phantom.position.set(g.ghost.x,core.floorY(g.ghost)+1.64,g.ghost.z);phantom.lookAt(cam);
   }
   if(illusion&&illusion.until<t)illusion=null;
-  flashFace.visible=!!illusion;
-  if(illusion){
+  flashFace.visible=!!illusion&&core.enemyVisible(g,cam,illusion,viewer?.hidden);
+  if(flashFace.visible){
     const zoom=surveillance?clamp((illusion.until-t)/1.2,.26,1):1;
     flashFace.position.set(cam.x+(illusion.x-cam.x)*zoom,surveillance?cam.y-.32*zoom:core.floorY(illusion)+1.57,cam.z+(illusion.z-cam.z)*zoom);flashFace.lookAt(cam);
   }

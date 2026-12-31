@@ -185,7 +185,7 @@ function setRules(){
     const d=+$('difficulty').value,locks=$('locks').checked;
     const level=core.levels[d];
     const group=core.roster(d,network?.members.length||1);
-    $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет замечает свет, ползает по потолку и хватает игроков.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет ломает двери.'][d]+
+    $('difficultyHelp').textContent=group.ravils+(group.ravils===1?' Равиль':' Равиля')+(group.zasvet?' и Засвет':'')+'. '+['Шаги слышны всегда, без рывков.','Запоминают повторяющиеся маршруты.','Засвет слышит бег, замечает свет и нападает с потолка.','Равили делятся наблюдениями и в финале обгоняют бегущего игрока. Засвет слышит бег и ломает двери.'][d]+
       (group.zasvet&&network?' При захвате свети Засвету в очки. У тебя 2 секунды.':'')+
       ' Фонарик '+timeText(level.charge)+(network?' · На спасение '+level.save+' с':'')+
       ' · Мест '+level.capacity+' · Батарейки '+level.cells+' (+'+core.cellBoost+'%)';

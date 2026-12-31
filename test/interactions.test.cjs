@@ -125,11 +125,8 @@ test('A throw attracts a patrolling enemy at landing, never changes a chase or l
     if(mode==='late')Object.assign(m,{state:'patrol',target:null,seen:0});
     wait(g,1.3);
     assert.equal(g.events.filter(e=>e.type==='drop').length,1);
-    for(const other of g.enemies.slice(1)){
-      if(mode==='final')assert.equal(other.noise,null);
-      else assert.equal(other.noise.z,g.drops[0].z);
-    }
-    if(mode==='patrol'){
+    for(const other of g.enemies.slice(1))assert.equal(other.noise.z,g.drops[0].z);
+    if(mode==='patrol'||mode==='final'){
       assert.equal(m.noise.z,g.drops[0].z);
       m.rest=0;wait(g,.16);
       assert(m.z>0);assert.equal(m.state,'search');

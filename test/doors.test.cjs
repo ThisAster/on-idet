@@ -86,6 +86,10 @@ roomRequest(restored,{kind:'sync',secret:guest.secret,round:1,inputs:[[4,'use']]
 assert.equal(guestPlayer.hidden,-1);assert.equal(guestPlayer.torch,false);
 const g=core.start(members.slice(0,1));g.count=5;g.power=true;
 set(g.enemies[0],d,0,-1.4);set(g.players[0],d,0,2);
+// A closed door hides the runner even after the alarm. Shouting gives
+// the hunter a real reason to investigate the other side.
+assert(core.blocked(g.enemies[0],g.players[0],g));
+core.talk(g,g.players[0],3);
 for(let f=0;f<80&&!g.open[i];f++)core.step(g,.025);
 assert(g.open[i]);near(core.doorAngle(g,i),0);
 for(let f=0;f<20;f++)core.step(g,.025);

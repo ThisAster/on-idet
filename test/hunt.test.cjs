@@ -43,6 +43,30 @@ test('patrol, pursuit, sprint and final chase are measured in metres per second'
     else assert(core.dist(m,p)>8);
   }
 });
+test('opening the exit accelerates patrols without revealing a silent runner behind a door',()=>{
+  for(let d=0;d<4;d++){
+    const g=start(d),p=g.players[0],m=g.enemies[0];
+    g.count=5;g.power=true;
+    Object.assign(m,{x:-26,z:8,home:2,nextTactic:Infinity});
+    Object.assign(p,{x:-26,z:12,torch:false});
+    assert(core.blocked(m,p,g));
+    ticks(g,1);
+    close(core.speed(g,false),core.levels[d].patrol*1.3);
+    assert.equal(m.target,null);assert.equal(m.state,'patrol');
+    assert.notDeepEqual(m.goal,{x:p.x,z:p.z});
+    g.open[powerDoor]=true;ticks(g,1);
+    assert.equal(m.target,p.id);assert.equal(m.state,'chase');
+    const last={...m.last};
+    g.open[powerDoor]=false;p.x=-23;ticks(g,1);
+    assert.equal(m.target,null);assert.equal(m.state,'search');
+    assert.deepEqual(m.goal,last);assert.deepEqual(m.last,last);
+    assert(m.seen>0&&m.seen<3);
+    m.retreatUntil=g.elapsed+7;
+    g.open[powerDoor]=true;p.x=-26;ticks(g,1);
+    assert.equal(m.target,null);
+  }
+});
+
 test('charge, light cutoff, first pursuit at zero fuses and bleedout by difficulty',()=>{
   for(let d=0;d<4;d++){
     const g=corridor(d,2),p=g.players[0],friend=g.players[1],m=g.enemies[0];

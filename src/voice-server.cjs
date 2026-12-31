@@ -24,7 +24,9 @@ function iceServers(now,env=process.env){
 
 function observers(game,id){
   const player=game?.players.find(p=>p.id===id);
-  return !!game&&(!player||player.hp==='out'||player.hp==='dead');
+  // Death keeps existing team connections. Only escape moves a player
+  // outside until the round is over.
+  return !!game&&!game.end&&(!player||player.hp==='out');
 }
 function acceptSignal(s,from,to){
   if(!s||s.to!==to.id||!Number.isSafeInteger(s.session)||s.session<=0)return false;

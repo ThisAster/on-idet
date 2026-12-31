@@ -76,11 +76,33 @@ test('Portrait cuts use round time across clients and cameras, and respect reduc
   assert.deepEqual(a.actors.map(x=>x.root.visible),[true,false,false]);
 });
 
+test('Walls, closed leaves and locker backs hide the entire rig, vents and doorways still work',()=>{
+  const {game,actors,camera,render}=setup(true),m=game.enemies[0];
+  const root=actors[0].root;
+  const check=(x,z,cx,cz,expected,viewer=game.players[0])=>{
+    Object.assign(m,{x,z});
+    camera.position.set(cx,1.6,cz);camera.lookAt(x,1.6,z);
+    render(1,true,viewer);
+    assert.equal(root.visible,expected,JSON.stringify({x,z,cx,cz}));
+  };
+  check(-2.5,-11,0,-15.86,false);
+  const i=core.doors.findIndex(d=>d.label==='Щитовая');
+  check(-26,10.48,-26,9.5,false);
+  game.open[i]=true;
+  check(-26,10.48,-26,9.5,true);
+  game.open[i]=false;
+  check(-26,10.48,-26,9.5,false);
+  const b=core.lockers[0];
+  check(b.x,b.z+2,b.x,b.z+.01,true,{hidden:0});
+  check(b.x,b.z-1,b.x,b.z+.01,false,{hidden:0});
+  check(b.x,b.z-1,b.x,b.z+1,false);
+});
+
 test('Switching views immediately refits tentacles to walls, seats and basement stairs',()=>{
   const {game,actors,camera,render}=setup(true);
   render(1);
   const {root,geo}=actors[0],point=new T.Vector3();
-  for(const [x,z,cx,cz] of [[-2.5,-11,0,-15.86],[-4,-42.25,0,-38.7],[26,21.5,26,17]]){
+  for(const [x,z,cx,cz] of [[-2.5,-11,-4,-13.1],[-4,-42.25,0,-38.7],[26,21.5,26,17]]){
     Object.assign(game.enemies[0],{x,z});
     camera.position.set(cx,1.6,cz);camera.lookAt(x,core.floorY({z})+1.5,z);
     render(1);root.updateMatrixWorld(true);

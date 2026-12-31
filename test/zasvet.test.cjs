@@ -137,6 +137,41 @@ test('A chase dents an ordinary door twice, only nightmare removes it, locks sur
     chase(h);advance(h,60);assert(!h.open[guard]);assert(!h.broken?.[guard]);
   }
 });
+test('Zasvet investigates a running footfall, not silent movement or a target through a wall',()=>{
+  for(const d of [2,3]){
+    const g=start(d),z=g.zasvet,p=g.players[0],h=g.hunt.z;
+    Object.assign(z,{x:-26,z:8});Object.assign(p,{x:-26,z:12,steps:1.75});
+    g.power=true;
+    const stride=[0,1,0,0,1,0];
+    core.walk(g,p,stride,.05);
+    assert(h.noise);assert.equal(h.noise.x,p.x);
+    const heard={...h.noise};
+    core.walk(g,p,[0,1,0,0,0,0],.53);
+    assert.notEqual(p.x,heard.x);
+    advance(g,1);
+    assert.deepEqual(h.noise,heard);assert.equal(z.phase,'patrol');
+    assert.deepEqual(z.goal,{x:heard.x,z:heard.z});
+    const steps=start(d),q=steps.players[0];
+    Object.assign(q,{steps:1.75});core.walk(steps,q,[0,1,0,0,0,0],.1);
+    assert(!steps.hunt.z.noise);
+  }
+});
+
+test('Zasvet accelerates on patrol during the alarm and retains a limited chase',()=>{
+  for(const d of [2,3]){
+    const g=start(d),z=g.zasvet,p=g.players[0];
+    Object.assign(z,{x:-10,z:8,home:2});Object.assign(p,{x:4,z:8});
+    const patrol=d===3?5.05:4.35;
+    advance(g,1);assert(Math.abs(z.x+10-patrol*.05)<1e-6);
+    g.power=true;
+    const x=z.x;advance(g,1);assert.equal(z.phase,'patrol');
+    assert(Math.abs(z.x-x-patrol*1.15*.05)<1e-6);
+    chase(g);const before=z.x;advance(g,1);
+    assert(Math.abs(z.x-before-(d===3?8:7.15)*.05)<1e-6);
+    z.deadline=g.elapsed+.01;advance(g,1);assert.equal(z.phase,'return');
+  }
+});
+
 test('Shouting is distinct from speech. Glass and the false porter leave a fixed last known point',()=>{
   const g=start(2),p=g.players[0],z=g.zasvet;
   Object.assign(z,{x:-10,z:8});Object.assign(p,{x:3,z:8});

@@ -306,7 +306,17 @@ function schoolHunt(api){
       }
       goal=h.escape;
     }
-    walkZ(g,z,goal,dt,z.phase==='flee'?7.4:3.42*(g.d===3?1.4:1.2));
+    const pace=(g.d===3?5.05:4.35)*(g.power?1.15:1);
+    walkZ(g,z,goal,dt,z.phase==='flee'?7.4:pace);
+  }
+  function running(g,p){
+    // Sample an actual footfall. A silent change of direction cannot update it.
+    const z=g.zasvet,h=g.hunt.z,t=g.elapsed;
+    if(z.phase!=='patrol'||z.coolUntil>t||h.listenAt>t||p.jump>0||!alive(p))return;
+    const range=(g.d===3?14:10)*(blocked(z,p,g)?.5:1);
+    if(dist(z,p)>range)return;
+    h.noise={...point(p),until:t+3.5};
+    h.listenAt=t+1.25;
   }
   function retreat(g,z,p){
     const h=g.hunt.z;
@@ -409,7 +419,8 @@ function schoolHunt(api){
     if(z.litBy!==lit?.id)z.focus=0;
     z.litBy=lit?.id??null;
     z.focus=lit?Math.min(1,(z.focus||0)+dt/.75):0;
-    return lit&&z.focus>=1?lit:players.find(p=>alive(p)&&canSee(g,z,p)&&dist(p,z)<(g.power?16:6));
+    const sight=(g.d===3?8:7)+(g.power?2:0);
+    return lit&&z.focus>=1?lit:players.find(p=>alive(p)&&dist(p,z)<sight&&canSee(g,z,p));
   }
   function transform(g,z,p){
     const h=g.hunt.z;
@@ -473,7 +484,7 @@ function schoolHunt(api){
   function stepZ(g,z,dt){
     const t=g.elapsed,h=g.hunt.z,age=t-z.since;
     const runners=g.players.filter(p=>p.hp==='up').sort((a,b)=>dist(z,a)-dist(z,b));
-    const pace=5.65*(g.d===3?1.30:1.15);
+    const pace=g.d===3?8:7.15;
     let p=runners.find(p=>p.id===z.target);
     z.rest=Math.max(0,z.rest-dt);z.repath-=dt;
     g.trail=g.trail.filter(s=>s.until>t);
@@ -578,6 +589,6 @@ function schoolHunt(api){
     victims(g);
     stepZ(g,g.zasvet,dt);
   }
-  return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,finish};
+  return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,running,finish};
 }
 if(typeof module!=='undefined')module.exports=schoolHunt;

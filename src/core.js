@@ -427,6 +427,21 @@ function schoolCore() {
     return hitsVision(a,b)||doorPanels(g).some(o=>hit(a,b,o))||
       (steamAt(g.elapsed)>.68&&hit(a,b,steamCloud)&&dist(a,b)>2.5);
   }
+  // Hide the whole rig, including protruding limbs, when its centre is
+  // occluded. Cast from the rendered eye (also covers leaning and CCTV).
+  function enemyVisible(g,eye,point,hidden=-1){
+    const b=lockers[hidden];
+    if(b&&inside(eye,b,0)){
+      // Start on the outside of our own vent. The slats still depth-test.
+      const dz=b.z+b.front*(b.d/2+.005)-eye.z;
+      const t=dz/(point.z-eye.z);
+      if(!(t>0&&t<1))return false;
+      const x=eye.x+(point.x-eye.x)*t;
+      if(Math.abs(x-b.x)>b.w/2)return false;
+      eye={x,z:eye.z+dz};
+    }
+    return !blocked(eye,point,g);
+  }
   function roomAt(p){
     return rooms.findIndex(([,a,b,c,d])=>p.x>a&&p.z>b&&p.x<c&&p.z<d);
   }
@@ -653,14 +668,14 @@ function schoolCore() {
       if(d<range)hear(g,m,point,lock?Math.max(7,3+1.25*d/levels[g.d].patrol):7);
     }
   }
-  const pursuing=(g,m)=>g.power||m.state==='chase'||m.target!=null||m.seen>0;
+  const pursuing=m=>m.state==='chase'||m.target!=null||m.seen>0;
   // A throw can outlast a chase. Remember which hunters were already in pursuit
   // at launch, without suppressing the noise for the others.
-  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(g,m)?bits|(1<<i):bits,0);
+  const ignoreMask=g=>g.enemies.reduce((bits,m,i)=>pursuing(m)?bits|(1<<i):bits,0);
   function distract(g,point,range,ignore=0,muffle=false){
     const d=levels[g.d];
     g.enemies.forEach((m,i)=>{
-      if((ignore&(1<<i))||pursuing(g,m))return;
+      if((ignore&(1<<i))||pursuing(m))return;
       const distance=dist(m,point);
       if(distance>=range*d.hearing*(muffle&&blocked(m,point,g)?.5:1))return;
       if(g.hunt&&(point.thrown||point===g.ball)&&hunt.doubt(g,m,point))return;
@@ -791,6 +806,7 @@ function schoolCore() {
       p.last=p.steps;
       const water=p.z>26,grate=p.run&&p.x>23&&p.z<-18&&p.z>-34;
       if(water||grate||p.run)attract(g,p,grate?29:water?(p.crouch?8:21):17);
+      if(p.run&&g.zasvet&&g.hunt)hunt.running(g,p);
       if(grate||water)emit(g,water?'splash':'metal',p,p.id);
     }
   }
@@ -1304,7 +1320,7 @@ function schoolCore() {
   }
   function canSee(g,m,p){
     if(p.hp!=='up'||p.hidden>=0||p.safe>0||p.captive||p.stunUntil>g.elapsed)return false;
-    const range=p.crouch&&!p.torch?5:12+stage(g)*3;
+    const range=p.crouch&&!p.torch?5:g.power?(p.torch?20:16):12+stage(g)*3;
     const visible=q=>dist(m,q)<range&&!blocked(m,q,g);
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
@@ -1506,7 +1522,9 @@ function schoolCore() {
   }
   function speed(g,hunt,m=g.enemies[0]){
     const d=levels[g.d];
-    return m.dash>0?d.rush:g.power?d.final:hunt?d.hunt+.36*stage(g):d.patrol;
+    if(m.dash>0)return d.rush;
+    if(!hunt)return d.patrol*(g.power?1.3:1);
+    return g.power?d.final:d.hunt+.36*stage(g);
   }
   function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
@@ -1567,7 +1585,7 @@ function schoolCore() {
     listen(g,m);
     if(m.rest>0)return;
     const live=g.players.filter(p=>p.hp==='up'&&p.hidden<0&&p.safe<=0&&!p.captive&&!p.stunUntil).sort((a,b)=>dist(a,m)-dist(b,m));
-    const retreat=m.retreatUntil>time&&!g.power;
+    const retreat=m.retreatUntil>time;
     const target=retreat?null:live.find(p=>canSee(g,m,p)&&!hunt.ignore(g,m,p));
     const tactic=hunt.think(g,m,target);
     let goal=null;
@@ -1578,7 +1596,7 @@ function schoolCore() {
           m.watch=time+1.6;m.nextTactic=time+18;
         }
       }
-      goal=target;m.last={x:target.x,z:target.z};m.seen=level>=2?5:3.3;
+      goal=target;m.last={x:target.x,z:target.z};m.seen=g.power?3:level>=2?5:3.3;
       m.target=target.id;m.state='chase';m.noise=null;
       if(!m.inspect?.seen)m.inspect=null;
       else m.inspect.wait=0;
@@ -1597,8 +1615,7 @@ function schoolCore() {
             m.inspect=null;m.noise=null;m.rest=.58;return;
           }
         }
-      }else if(g.power&&live.length)goal=live[0];
-      else if(tactic)goal=tactic;
+      }else if(tactic)goal=tactic;
       else if(m.checkPanel){
         goal=breaker;m.seen=0;
         if(dist(m,goal)<1.1){m.checkPanel=false;m.rest=2;m.noise=null;}
@@ -1750,7 +1767,7 @@ function schoolCore() {
     slots,slotFor,itemNames,amount,spill,dropTime,photoAvailable,barriers,guardGate,locked,groundY,releaseTime,fallHeight,fallTime,swingDuration,
     hasSatchel,capacity,loadCount,satchelSpots,carriedFinds,noiseLevel,propLimit,movementWindow,
     stalls,leaf,stallAngle,finds,itemTitle,pushTarget,stumble,nearCover,peekSide,easeLean,eyes,
-    hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
+    hoop,ballRadius,ballAt,aimingAtHoop,pig,handsFree,path,dist,clamp,overlap,blocked,enemyVisible,roomAt,zone,inside,walk,act,prompt,step,start,finish,doorAngle,doorPanels};
 }
 
 if (typeof module !== 'undefined') module.exports = schoolCore;

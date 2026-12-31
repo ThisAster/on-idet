@@ -227,6 +227,10 @@ function rasterRenderer(surface){
         }else if(kind===8){
           f=1;ambient=scale*1.25;warm=red;cool=0;cone=0;
         }else if(kind===9)ambient+=.16;
+        if(d<2&&(kind<6||kind===9||kind===12)){
+          const proximity=Math.min(1,Math.max(0,(2-d*Math.sqrt(1+sx*sx+sy*sy))/1.62));
+          ambient=Math.max(ambient,.265*proximity*proximity*(3-2*proximity));
+        }
         const fog=1/(1+d*.037);
         const k=fog*edge*f;
         pixels[address]=(tint>>16)*k*(ambient*.84+warm+cool*.56+cone*1.04)+spec*195+(1-fog)*10;

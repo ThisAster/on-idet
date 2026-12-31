@@ -549,12 +549,13 @@ let lastZ=null,travel=0,vel=0,lastTime=-1;
 function update(g,viewer,dt,t){
   const z=g.zasvet;
   const live=z&&!g.end&&!g.intro;
-  rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39;
+  const visible=point=>core.enemyVisible(g,camera.position,point,viewer?.hidden);
+  rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39&&visible(z);
   const d=live&&g.decoy;
   const rushing=live&&z.phase==='hold'&&g.elapsed-z.since<.34;
   for(const [i,o] of tracers.entries()){
     const trace=live&&z.phase==='chase'&&options.glitch!==false&&(t+i*.35)%1.77<.42;
-    o.root.visible=!!(i===0?d:(trace||rushing)&&dist(z,camera.position)<25);
+    o.root.visible=!!(i===0?d&&visible(d):rig.visible&&(trace||rushing)&&dist(z,camera.position)<25);
     if(!o.root.visible)continue;
     const loc=i?z:d;
     o.root.position.set(loc.x,core.floorY(loc),loc.z);
@@ -562,6 +563,7 @@ function update(g,viewer,dt,t){
     if(i){
       const lunge=rushing?clamp((g.elapsed-z.since)/.34,0,1):0;
       o.root.translateX(o.s*(.88-.48*lunge));o.root.translateZ(-.93-i*.52+lunge*2.35);
+      if(!visible(o.root.position)||core.blocked(z,o.root.position,g)){o.root.visible=false;continue;}
       o.root.rotateX(.21+lunge*.37);
     }
     o.neck.position.set(.03,1.79,0);
@@ -570,10 +572,10 @@ function update(g,viewer,dt,t){
   }
   traps.forEach((o,i)=>{
     const s=live&&g.shards?.[i];
-    o.visible=!!s;
+    o.visible=!!s&&visible(s);
     if(s){o.position.set(s.x,core.floorY(s)+1.23,s.z);o.lookAt(camera.position);}
   });
-  const a=live&&g.shatter?g.elapsed-g.shatter.at:2;
+  const a=live&&g.shatter&&visible(g.shatter)?g.elapsed-g.shatter.at:2;
   fragment.visible=a>=0&&a<.32;
   if(fragment.visible){
     fragment.position.set(g.shatter.x,core.floorY(g.shatter)+1.23-a*a*3,g.shatter.z);
@@ -596,6 +598,7 @@ function update(g,viewer,dt,t){
   const blend=reset||hold?1:till;
   rig.position.x+=(z.x-rig.position.x)*blend;
   rig.position.z+=(z.z-rig.position.z)*blend;
+  if(blend<1&&!visible(rig.position)){rig.position.x=z.x;rig.position.z=z.z;}
   rig.position.y=core.floorY(z)+3.31*k;
   const diff=z.yaw-rig.rotation.y;
   rig.rotation.set(0,rig.rotation.y+Math.atan2(sin(diff),cos(diff))*blend,k*PI,'YXZ');

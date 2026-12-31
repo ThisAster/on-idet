@@ -58,16 +58,22 @@ test('rejects invalid messages and keeps just the latest SDP per pair',()=>{
   assert.equal(send(2).signal.session,99);
   assert.equal(send(2,{},epoch+16000).signal,undefined);
 });
-test('spectators cannot exchange voice with live or injured teammates',()=>{
+test('death keeps voice connected to the school, escape stays separate until the ending',()=>{
   const {send,room}=setup();
   send(1,{mic:true,level:3,signal:offer});
   room.game={players:['out','up','dead','down','up'].map((hp,i)=>({hp,id:i+1}))};
   assert.equal(send(2,{mic:true}).signal,undefined);
-  assert.deepEqual(send(1,{mic:true}).peers.map(p=>p[0]),[3]);
-  assert.deepEqual(send(2,{mic:true}).peers.map(p=>p[0]),[4,5]);
+  assert.deepEqual(send(1,{mic:true}).peers,[]);
+  assert.deepEqual(send(2,{mic:true}).peers.map(p=>p[0]),[3,4,5]);
   assert.deepEqual(send(4).peers.map(p=>p[0]),[2]);
-  assert.deepEqual(send(3).peers.map(p=>p[0]),[1]);
+  assert.deepEqual(send(3).peers.map(p=>p[0]),[2]);
+  send(3,{mic:true,level:3,signal:{...offer,to:4}});
+  const live=send(4);
+  assert.equal(live.signal.from,3);
+  assert.deepEqual(live.peers.find(p=>p[0]===3),[3,true,3]);
   assert.equal(send(5).signal,undefined);
+  room.game.end='won';
+  assert.deepEqual(send(1,{mic:true}).peers.map(p=>p[0]),[2,3,4,5]);
 });
 test('TURN is optional and ephemeral credentials never contain the shared secret',()=>{
   assert.deepEqual(iceServers(epoch,{STUN_URL:''}),[]);
@@ -98,4 +104,8 @@ test('authenticated room sync only sends the game a level during play and drops 
   assert.equal(JSON.stringify(response.members).includes('secret'),false);
   assert.equal(send(guest).voice.signal.sdp,sdp);
   assert.equal(send(host,{voice:{mic:false,level:3}}).game.players[0].voice,0);
+  room.game.players[0].hp='dead';
+  const afterDeath=send(host,{voice:{mic:true,level:3}},20);
+  assert.equal(afterDeath.game.players[0].voice,0);
+  assert.deepEqual(send(guest,{},22).voice.peers,[[host.id,true,3]]);
 });

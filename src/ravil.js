@@ -221,8 +221,11 @@ const ravil=(()=>{
       sphere.center.set(pos.x,floor+1.68,pos.z);
       bounds.min.set(pos.x-2.65,floor+.008,pos.z-2.65);
       bounds.max.set(pos.x+2.65,floor+3.44,pos.z+2.65);
-      root.visible=frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds);
+      root.visible=frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds)&&
+        core.enemyVisible(g,cam,m,viewer?.hidden);
       if(!root.visible){actor.last=-Infinity;continue;}
+      // Network interpolation must not drag a visible head through a corner.
+      if(blend<1&&!core.enemyVisible(g,cam,pos,viewer?.hidden)){pos.x=m.x;pos.z=m.z;}
 
       let seats=0;
       if(pos.z< -38&&abs(pos.x)<10)for(const row of core.seats){
