@@ -19,7 +19,7 @@ canvas.requestPointerLock=deferred;
 const ctx=vm.createContext({document,window,canvas,mapCanvas,console,setTimeout,clearTimeout,performance,
   navigator:{userActivation:{isActive:false}},unlockAudio(){},resetMix(){}});
 const run=code=>vm.runInContext(code,ctx);
-run(read('mayhem')+'\n'+read('hunters')+'\n'+read('core')+'\nconst core=schoolCore(),clamp=core.clamp;\n'+read('ui')+'\n'+read('net')+'\n'+input);
+run(read('festival')+'\n'+read('mayhem')+'\n'+read('hunters')+'\n'+read('core')+'\nconst core=schoolCore(),clamp=core.clamp;\n'+read('ui')+'\n'+read('net')+'\n'+input);
 const key=code=>window.emit('keydown',{code,target:{tagName:'BODY'},preventDefault(){}});
 const up=code=>window.emit('keyup',{code});
 const click=action=>elements.get('screen').onclick({target:{dataset:{do:action}}});

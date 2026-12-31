@@ -236,6 +236,15 @@ function rasterRenderer(surface){
         pixels[address]=(tint>>16)*k*(ambient*.84+warm+cool*.56+cone*1.04)+spec*195+(1-fog)*10;
         pixels[address+1]=((tint>>8)&255)*k*(ambient+warm*.129+cool*.78+cone*.85)+spec*220+(1-fog)*17;
         pixels[address+2]=(tint&255)*k*(ambient*1.18+warm*.038+cool+cone*.59)+spec*246+(1-fog)*28;
+        if(winterFx.value.x){
+          const a=Math.max(0,Math.min(1,(d-1)/4));
+          for(let c=0;c<3;c++)pixels[address+c]+=(148+24*c-pixels[address+c])*a;
+        }else if(d>.6&&winterFx.value.y){
+          const wave=(x+z)*.57+(winterFx.value.y>.9?clock.value*2.9:0);
+          for(let c=0;c<3;c++)pixels[address+c]+=33+33*Math.cos(wave+2.094*c);
+        }else if(d>.6&&winterFx.value.z){
+          for(let c=0;c<3;c++)pixels[address+c]*=1-.97*winterFx.value.z;
+        }
       }
     }
   }

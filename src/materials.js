@@ -7,6 +7,7 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(67, 1, .019, 75);
 scene.add(camera);
 const clock = {value:0}, light = {value:1};
+const winterFx={value:new T.Vector3()};
 const outage = {value:0}, emergency = {value:0};
 const lightEvent={value:new T.Vector3()},wingPower={value:new T.Vector4(1,1,1,1)};
 // Mirrors the room boundaries in the fragment shader for sprites and
@@ -93,6 +94,7 @@ uniform int teamCount;
 uniform vec4 teamPos[4];
 uniform vec3 teamAim[4];
 uniform sampler2D teamDepth;
+uniform vec3 winterFx;
 uniform float outage;
 uniform float emergency;
 uniform vec3 lightEvent;
@@ -321,6 +323,13 @@ void main(){
   shade+=vec3(1.19,.982,.689)*torchPower;
   vec3 col=(base*shade+spec)*ao;
   col=mix(col,vec3(.043,.079,.128)*(1.-.52*outage),1.-exp(-dist*.031));
+  if(winterFx.y>0. && dist>.6){
+    float phase=pos.x*.74+pos.z*.46+(winterFx.y>.9?time*2.9:0.);
+    vec3 band=.5+.5*cos(vec3(0.,2.094,4.189)+phase);
+    col+=band*band*(.12+base*.67)*(.62+.38*n.y);
+  }
+  if(winterFx.z>0. && dist>.5)col*=1.-.975*winterFx.z*smoothstep(.35,1.35,dist);
+  if(winterFx.x>0.)col=mix(col,vec3(.58,.68,.78),smoothstep(.85,5.,dist));
   col*=1.-.38*smoothstep(.35,1.42,length(aim));
   col+=(hash(gl_FragCoord.xy)-.5)*.021;
   gl_FragColor=vec4(col,1.);
@@ -329,7 +338,7 @@ const programs = new Map();
 function material(map=white) {
   if(!programs.has(map)) programs.set(map,new T.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment,
-    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.},fault:{value:new T.Vector2()}},
+    uniforms:{...teamLight.uniforms,time:clock,torch:light,outage,emergency,winterFx,lightEvent,wingPower,patina:{value:plaster},decal:{value:map},grinMap:{value:white},smile:{value:0.},fault:{value:new T.Vector2()}},
     extensions:{derivatives:true}
   }));
   return programs.get(map);

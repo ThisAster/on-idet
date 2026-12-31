@@ -39,9 +39,20 @@ const ravil=(()=>{
     }
   }
   const inkMaterial=new T.ShaderMaterial({
-    uniforms:{decal:{value:white}},
-    vertexShader:'attribute vec3 paint; varying vec3 colorInk;void main(){colorInk=paint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec3 colorInk;void main(){gl_FragColor=vec4(colorInk,1.);}',
+    uniforms:{decal:{value:white},weather:typeof winterFx==='undefined'?{value:new V()}:winterFx},
+    vertexShader:'attribute vec3 paint; varying vec3 colorInk; varying vec3 view; void main(){colorInk=paint;view=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(view,1.);}',
+    fragmentShader:`varying vec3 colorInk;
+      varying vec3 view;
+      uniform vec3 weather;
+      void main(){
+        float d=length(view);
+        vec3 col=colorInk*(1.-.975*weather.z*smoothstep(.35,1.35,d));
+        if(weather.x>0.){
+          col=mix(col,vec3(.58,.68,.78),smoothstep(.85,5.,d));
+          col*=1.-.38*smoothstep(.35,1.42,length(view.xy)/max(-view.z,.01));
+        }
+        gl_FragColor=vec4(col,1.);
+      }`,
     side:T.DoubleSide
   });
 
@@ -144,7 +155,7 @@ const ravil=(()=>{
     const tangent=new V(),a=new V(),b=new V(),n=new V(),sample=new V(),box={};
     const colour=style===1?[.71,1,.96]:style===0?[1,.96,.96]:[.83,.94,1];
     const cLight=new V(-.32,.68,.66).normalize(),sideLight=new V(.82,.48,.29).normalize();
-    return (time,lift,sway,burst,panels)=>{
+    return (time,lift,sway,burst,panels,growth=0)=>{
       const p=root.position,angle=root.rotation.y,c=cos(angle),h=sin(angle);
       confine(p,panels,box);
       const t=style===0?time*1.72:style===1&&burst?Math.floor(time*9)*.31:time*1.43;
@@ -154,6 +165,7 @@ const ravil=(()=>{
           const s=j/(path.length-1),v=path[j].copy(base[j]),follow=1-smooth(s);
           const flex=(style===0?.12:style===1?.069:.054)*(anchor?sin(PI*s):s*(2-s));
           const wave=seed+t-4.1*s;
+          if(growth){v.x*=1+s*growth;v.z*=1+s*growth;}
           v.x+=sway*follow+flex*(sin(wave)+.36*cos(wave*2.7+1.1));
           v.y+=lift*follow+flex*(.79*cos(wave*1.13)+.29*sin(4*wave+seed));
           v.z+=flex*cos(wave*.84+seed*3)*1.3;
@@ -195,14 +207,19 @@ const ravil=(()=>{
     };
   }
 
-  const actors=variants.map((name,id)=>{
+  function create(name,id){
     const root=part(scene,0,0,0),head=faces[0].clone();
     root.name=name;root.visible=false;root.add(head);head.visible=true;
     const uniforms={...expression,decal:{value:pictures[0]},smile:{value:0},fault:{value:new T.Vector2()}};
     head.children.find(o=>o.isMesh).material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms});
     const shadow=pool(root,0,.01,0,2.7,1.91,id===2?.41:.86);
-    return {id,root,head,shadow,uniforms,move:rig(root,id),last:-Infinity,centre:new V(),yaw:0};
-  });
+    return {id,root,head,shadow,uniforms,move:rig(root,id>2?0:id),last:-Infinity,centre:new V(),yaw:0};
+  }
+  const actors=variants.map(create);
+  function cast(){
+    while(actors.length<6)actors.push(create('guest',actors.length));
+    return actors;
+  }
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),sphere=new T.Sphere(new V(),3.6),bounds=new T.Box3();
   function update(g,viewer,dt,t,options){
     camera.updateMatrixWorld();
@@ -211,6 +228,7 @@ const ravil=(()=>{
     // Use round time for the identity and the precise moment of each cut.
     // The local render clock keeps the soft secondary motion fluid between packets.
     const time=viewer?g.elapsed:t,step=Math.floor(time*10);
+    const dance=g.mayhem&&core.combat.dancing(g);
     for(const actor of actors){
       const {id,root,head,shadow,uniforms,move}=actor,m=g.enemies[id];
       if(!m||m.respawnAt){root.visible=false;actor.last=-Infinity;continue;}
@@ -221,7 +239,7 @@ const ravil=(()=>{
       sphere.center.set(pos.x,floor+1.68,pos.z);
       bounds.min.set(pos.x-2.65,floor+.008,pos.z-2.65);
       bounds.max.set(pos.x+2.65,floor+3.44,pos.z+2.65);
-      root.visible=frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds)&&
+      root.visible=(g.effect?.kind!=='storm'||core.dist(cam,pos)<5.2)&&frustum.intersectsSphere(sphere)&&!behindWall(cam,bounds)&&
         core.enemyVisible(g,cam,m,viewer?.hidden);
       if(!root.visible){actor.last=-Infinity;continue;}
       // Network interpolation must not drag a visible head through a corner.
@@ -233,19 +251,20 @@ const ravil=(()=>{
         seats=max(seats,clamp((1.28-gap)*2,0,1));
       }
       const inspecting=m.inspect?.wait,phase=t+id*3.08;
+      const rank=m.rank||0,giant=m.bonus==='santa',beat=(time-(g.danceAt||0))*7.85+id*.53;
       const pulse=enabled?max(0,sin((time+3.08*id)*1.72+id*3.91))**18:0;
-      const burst=enabled?(id===1?.62+.36*max(0,cos((time+3.08)*3.4)):.19+.8*pulse):0;
+      const burst=enabled?min(1,(id===1?.62+.36*max(0,cos((time+3.08)*3.4)):.19+.8*pulse)+rank*.098):0;
       const jump=id===1?.5*sin(step*17.53)*burst:0;
-      const lift=.059*sin(phase*1.46)+.012*sin(phase*3.81)+.059*jump;
-      const sway=sin(phase*.92)*.056+.092*jump;
-      const level=inspecting?1.54:id===2?2.36:(id===0?1.45:1.49)+.75*seats;
+      const lift=(dance?.31*abs(sin(beat))-.09:0)+.059*sin(phase*1.46)+.012*sin(phase*3.81)+.059*jump;
+      const sway=(dance?.395*sin(beat):0)+sin(phase*.92)*.056+.092*jump;
+      const level=giant?1.72:inspecting?1.54:id===2&&!m.bonus?2.36:(id===0?1.45:1.49)+.75*seats;
       pos.y=floor+min(level,clearance(pos.z)-1.04);
       root.rotation.y=Math.atan2(cam.x-pos.x,cam.z-pos.z);
       shadow.position.y=core.groundY(pos)+.014-pos.y;
       head.position.set(sway,lift,.03);
       head.lookAt(cam);
-      head.rotateZ((id===2?PI+.105:0)+(m.warning?.37:inspecting?-.29:.054*sin(t*1.49+id)+jump*.146));
-      head.scale.setScalar((id===2?.86:id===0?1.035:.92)*(1-.15*seats));
+      head.rotateZ((dance?.43*cos(beat):0)+(id===2&&!m.bonus?PI+.105:0)+(m.warning?.37:inspecting?-.29:.054*sin(t*1.49+id)+jump*.146));
+      head.scale.setScalar(giant?1.46:(id===2?.86:id===0?1.035:.92)*(1-.15*seats));
       const swap=enabled&&(id===1?time%2.85<.19:pulse>.9);
       const photo=id===1?(swap?1:2):swap?2:id===2?1:0;
       uniforms.decal.value=pictures[photo];
@@ -258,11 +277,11 @@ const ravil=(()=>{
       const distance=cam.distanceTo(pos);
       const shifted=pos.distanceToSquared(actor.centre)>.0225||abs(actor.yaw-root.rotation.y)>.07;
       if(shifted||t-actor.last>=(distance<10?1/30:distance<20?1/16:1/8)||t<actor.last||actor.enabled!==enabled){
-        move(t,lift,sway,burst,core.doorPanels(g));
+        move(dance?t*3:t,lift,sway,burst,core.doorPanels(g),rank*.078+(giant?.27:0));
         actor.centre.copy(pos);actor.yaw=root.rotation.y;
         actor.last=t;actor.enabled=enabled;
       }
     }
   }
-  return {update,heads:actors.map(a=>a.head)};
+  return {update,cast,heads:actors.map(a=>a.head)};
 })();

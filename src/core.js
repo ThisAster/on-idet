@@ -768,7 +768,11 @@ function schoolCore() {
   // Both ends limit the amount of unconfirmed movement, in seconds.
   const movementWindow=1.5;
   function walk(g,p,input,dt,room=false){
+    if(g.mayhem&&p.hp==='dead'&&p.spirit&&!g.end)return combat.spiritWalk(g,p,input,dt);
     if(g.intro||p.hp!=='up'||g.end||p.captive||p.stunUntil>g.elapsed)return;
+    if(g.mayhem&&p.riding!=null){
+      p.yaw=input[2];p.pitch=clamp(input[3],-1.34,1.34);combat.syncRide(g,p);return;
+    }
     p.held=input[6]?g.elapsed+.68:0;
     if(p.hidden>=0||p.cam>=0)return;
     const [f,s,angle,pitch,shift,ctrl,,braced]=input;
@@ -785,11 +789,16 @@ function schoolCore() {
     const len=Math.hypot(f,s);
     p.crouch=!!ctrl;
     p.run=!!shift&&!p.crouch&&len>0&&!p.tired;
-    if(!len)return;
-    const step=(p.run?5.65:p.crouch?1.73:3.42)*dt/len;
+    if(!len&&!p.glide)return;
+    const step=(p.run?5.65:p.crouch?1.73:3.42)*dt/Math.max(len,1)*(p.gun&&p.weapon==='heavy'?.74:1);
     const dx=(s*Math.cos(angle)-f*Math.sin(angle))*step;
     const dz=(-f*Math.cos(angle)-s*Math.sin(angle))*step;
-    movePlayer(g,p,dx,dz);
+    if(g.mayhem){
+      combat.ice(g,p,dx,dz,dt);
+      const q=p.pigForm&&combat.rider(g,p);
+      if(q)combat.syncRide(g,q);
+    }
+    else movePlayer(g,p,dx,dz);
   }
   function movePlayer(g,p,dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16));
@@ -827,15 +836,19 @@ function schoolCore() {
     const near=doors.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b);
     return 'Коридор · '+near.label;
   }
-  function isDark(g){return !g.power&&(g.lightsOff||stage(g)>=4);}
+  function isDark(g){
+    if(g.effect?.kind==='blackout')return true;
+    const dark=!g.power&&(g.lightsOff||stage(g)>=4);
+    return g.switchUntil>g.elapsed?!dark:dark;
+  }
   function handsFree(p){
     return p.hp==='up'&&p.hidden<0&&p.cam<0&&!p.captive&&!p.stunUntil;
   }
   function pushTarget(g,p){
-    if(!handsFree(p)||p.pushAt>g.elapsed||g.intro||g.end)return;
+    if(!handsFree(p)||p.riding!=null||p.pushAt>g.elapsed||g.intro||g.end)return;
     let best,score=1.86;
     for(const q of g.players){
-      if(q===p||!handsFree(q)||q.swayUntil>g.elapsed)continue;
+      if(q===p||q.riding===p.id||!handsFree(q)||q.swayUntil>g.elapsed)continue;
       const dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
       const dot=-(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))/Math.max(len,.001);
       if((dot<.72&&len>.18)||len>1.75||len+.4*(1-dot)>score)continue;
@@ -859,7 +872,7 @@ function schoolCore() {
     if(p.gun)combat.stow(p);
     p.equipped=kind;
     if(p.pig)p.pig.out=kind==='pig';
-    if(p.pig&&!p.pig.out)delete p.pig.inspectAt;
+    if(p.pig&&!p.pig.out){delete p.pig.inspectAt;delete p.combo;}
   }
   function selectSlot(g,p,slot){
     if(!handsFree(p)||p.pig&&g.elapsed-p.pig.at<pig.ready)return;
@@ -979,6 +992,7 @@ function schoolCore() {
     Object.assign(g.satchel,dropSpot(g,p),{owner:null,turn:p.yaw});
   }
   function spill(g,p){
+    if(g.mayhem)combat.release(g,p);
     while(p.inventory.length)dropOne(g,p,p.inventory.at(-1).kind);
     removeSatchel(g,p);
   }
@@ -986,7 +1000,7 @@ function schoolCore() {
   // There is one basketball per room. It lives either here or in exactly
   // one inventory. Throws, rebounds and scores run on the room clock.
   const gravity=9.81;
-  const eyeY=p=>floorY(p)+(p.crouch?1.05:1.595)+jumpHeight(p.jump);
+  const eyeY=p=>floorY(p)+(p.riding!=null?1.985:p.crouch?1.05:1.595)+jumpHeight(p.jump);
   function aimingAtHoop(p){
     const range=dist(p,hoop);
     if(p.z<hoop.z+.6||range<1.05||range>6)return false;
@@ -1172,11 +1186,13 @@ function schoolCore() {
     if(!toy.out||g.elapsed-toy.press<pig.cooldown)return;
     toy.press=g.elapsed;
     emit(g,'squeak',p,p.id,toy.count++%3);
+    if(g.mayhem)combat.squeeze(g,p);
     // Only the deliberate squeak makes noise, never the automatic inspection.
     distract(g,p,10,0,true);
   }
   function prompt(g,p){
-    if(!p||g.intro||g.end||p.captive||p.stunUntil>g.elapsed||p.hp!=='up')return null;
+    if(!p||g.intro||g.end||p.captive||p.stunUntil>g.elapsed||p.hp!=='up'||g.mayhem&&combat.held(g,p))return null;
+    if(p.riding!=null)return {kind:'dismount',label:'Спрыгнуть · или Пробел'};
     if(p.hidden>=0)return {kind:'leave',label:'Выйти из шкафа'};
     if(p.cam>=0)return {kind:'leave',label:'Отойти от монитора'};
     let best=null,score=Infinity;
@@ -1185,7 +1201,7 @@ function schoolCore() {
       if(len>range)return;
       const aim=-((point.x-p.x)*Math.sin(p.yaw)+(point.z-p.z)*Math.cos(p.yaw))/Math.max(.001,len);
       if(aim<.15&&len>1.17)return;
-      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel','ammo'].includes(kind);
+      const pickup=['take','open','photo','clue','key','tool','pickup','note','ball','find','flush','stall','satchel','ammo','weapon','gift'].includes(kind);
       if(pickup&&len>.42&&aim<.7)return;
       if(walls.some(o=>hit(p,point,o))||panes.some(o=>hit(p,point,o))||
         doorPanels(g).some(o=>o!==point&&doors[o.index]!==point&&!(kind==='stall'&&o.stall===index)&&hit(p,point,o)))return;
@@ -1215,6 +1231,7 @@ function schoolCore() {
       }
       else if(kind==='door'&&g.open[index])value+=.43;
       else if(kind==='revive')value-=4;
+      else if(kind==='mount')value-=1.1;
       else if(kind==='note'){
         // The guard's memo, the screens and the drawer share the same desk.
         // Favour a page under the reticle without stealing the other actions.
@@ -1229,6 +1246,7 @@ function schoolCore() {
     if(g.mayhem)g.crates.forEach(({site,ready},i)=>{
       if(ready<=g.elapsed&&p.spare<combat.reserve)near(combat.sites[site],'ammo',i,'Взять патроны · +'+Math.min(30,combat.reserve-p.spare),1.85);
     });
+    if(g.mayhem)combat.offer(g,p,near);
     g.players.forEach((q,i)=>{if(q.hp==='down')near(q,'revive',i,'Помочь · '+q.name,2.4)});
     if(g.satchel.owner===null)near(g.satchel,'satchel',0,'Надеть школьный ранец · +2 места',1.88);
     if(!(p.pig&&g.elapsed-p.pig.at<pig.ready))finds.forEach((o,i)=>{
@@ -1342,10 +1360,23 @@ function schoolCore() {
     return visible(p)||!!p.lean&&visible(eyes(g,p));
   }
   function act(g,p,key,aim) {
+    if(g.mayhem&&!g.end&&p?.hp==='dead')return combat.trick(g,p,key);
     if(g.end||!p||p.hp!=='up'||p.captive||p.stunUntil>g.elapsed)return;
     if(g.intro){
       if(key==='skip'){p.skip=true;if(g.players.every(q=>q.skip))g.intro=0;}
       return;
+    }
+    if(g.mayhem){
+      if(p.riding!=null&&(key==='jump'||key==='use'||key==='dismount'))return combat.dismount(g,p);
+      if(key==='dismount')return combat.detach(g,p);
+      if(g.effect?.kind==='blackout'&&(key==='flash'||key==='pulse')){
+        if(key==='flash'&&handsFree(p))p.backlight=!p.backlight;
+        return;
+      }
+      if(key==='throw'&&aim?.length===2&&aim.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)){
+        p.yaw=aim[0];p.pitch=clamp(aim[1],-1.34,1.34);
+      }
+      if(combat.handleBomb(g,p,key))return;
     }
     if(g.mayhem&&['gun','reload','fire','burst','cease'].includes(key)){
       combat.action(g,p,key,aim);return;
@@ -1417,6 +1448,9 @@ function schoolCore() {
     const i=choice.index,before=stage(g);
     const info=value=>emit(g,'info',p,p.id,value);
     switch(choice.kind){
+      case 'mount':combat.mount(g,p,g.players[i]);break;
+      case 'gift':combat.gift(g,p,i);break;
+      case 'weapon':combat.swap(g,p,i);break;
       case 'ammo':combat.pickup(g,p,i);break;
       case 'leave':p.hidden=-1;p.cam=-1;break;
       case 'stall':swingStall(g,i,p);break;
@@ -1477,6 +1511,7 @@ function schoolCore() {
         break;
       }
       case 'monitor':
+        if(g.mayhem)combat.detach(g,p);
         p.cam=0;
         g.sequenceRead=true;p.readSequence=true;
         clue(g,p,g.clues.findIndex(c=>c.kind===3&&c.x===terminal.x));
@@ -1487,6 +1522,7 @@ function schoolCore() {
           hunt.hide(g,m,p,i);
           m.inspect={index:i,seen:true,wait:0};
         }
+        if(g.mayhem)combat.detach(g,p);
         p.torch=false;p.pulseUntil=0;
         p.run=false;p.moving=0;p.jump=0;p.hidden=i;emit(g,'hide',p,p.id);break;
       case 'tool':{
@@ -1501,7 +1537,10 @@ function schoolCore() {
         break;
       case 'revive':{
         const q=g.players[i];q.hp='up';q.safe=5;q.bleed=0;q.stamina=80;p.saves++;
-        if(g.mayhem){q.health=60;q.healAt=g.elapsed+7;}
+        if(g.mayhem){
+          q.health=60;q.healAt=g.elapsed+7;
+          const stats=combat.chart(g,q);stats.grenade=0;delete stats.attacker;
+        }
         emit(g,'help',q,p.id,q.name);break;
       }
       case 'panel':
@@ -1519,7 +1558,8 @@ function schoolCore() {
         deposit(g,'fuse');
         g.power=true;g.lightsOff=false;
         for(const m of g.enemies){m.checkPanel=false;m.route=[];m.repath=0;}
-        emit(g,'alarm',p);break;
+        emit(g,'alarm',p);
+        if(g.mayhem)combat.midnight(g);break;
       case 'exit':
         if(g.power){p.hp='out';spill(g,p);emit(g,'escape',p,p.id,p.name);}
         else info('Замок обесточен. Проверь щитовую.');
@@ -1534,6 +1574,7 @@ function schoolCore() {
     const escaped=g.players.filter(p=>p.hp==='out').length;
     g.end=escaped?'won':'lost';
     g.ending=!escaped?'lost':g.secret&&g.photos.length===7?'secret':escaped<g.players.length?'left':'escape';
+    if(g.mayhem)combat.finish(g);
     hunt.finish(g);
   }
   function catchPlayer(g,m,victim){
@@ -1551,9 +1592,8 @@ function schoolCore() {
   }
   function speed(g,hunt,m=g.enemies[0]){
     const d=levels[g.d];
-    if(m.dash>0)return d.rush;
-    if(!hunt)return d.patrol*(g.power?1.3:1);
-    return g.power?d.final:d.hunt+.36*stage(g);
+    const base=m.dash>0?d.rush:!hunt?d.patrol*(g.power?1.3:1):g.power?d.final:d.hunt+.36*stage(g);
+    return g.mayhem?base*(1+.05*(m.rank||0))*(g.power?1.1:1):base;
   }
   function drive(g,m,goal,dt,pace){
     const inAisle=m.z< -44&&m.x> -20&&m.x< -12;
@@ -1744,7 +1784,10 @@ function schoolCore() {
       g.slam=null;
     }
     for(const p of g.players){
-      if(p.hp==='down'&&(p.bleed-=dt)<=0){p.hp='dead';spill(g,p);emit(g,'death',p,p.id,p.name);}
+      if(p.hp==='down'&&(p.bleed-=dt)<=0){
+        p.hp='dead';if(g.mayhem)combat.recordDeath(g,p);
+        spill(g,p);emit(g,'death',p,p.id,p.name);
+      }
       if(p.lean)p.lean=p.leanUntil>g.elapsed?safeLean(g,p,p.lean):0;
       if(p.shove){
         const s=p.shove;
@@ -1783,13 +1826,15 @@ function schoolCore() {
         if(!overlap(point,.3)&&!blocked(victim,point,g))g.ghost=point;
       }
     }
-    if(g.mayhem)combat.step(g);
+    if(g.mayhem)combat.step(g,dt);
     hunt.step(g,dt);
-    for(const m of g.enemies)if(!m.respawnAt)ai(g,m,dt);
+    for(const m of g.enemies)if(!m.respawnAt&&(!g.mayhem||!combat.paused(g,m)))ai(g,m,dt);
+    if(g.mayhem)for(const p of g.players)combat.syncRide(g,p);
     finish(g);
   }
   const combat=(typeof schoolMayhem==='function'?schoolMayhem:require('./mayhem.js'))({
-    dist,blocked,panes,hit,canSee,eyes,eyeY,floorY,emit,attract,levels,handsFree,equip,pig,makeEnemy,route,overlap,inside,doorPanels,seats
+    dist,blocked,panes,hit,canSee,eyes,eyeY,floorY,emit,attract,levels,handsFree,equip,pig,makeEnemy,route,overlap,inside,doorPanels,seats,
+    onMap,movePlayer,finds,doors,toggleDoor,dropOne,zone,clamp,collect,amount,cellBoost,groundY,clearSegment,refusal
   });
   const hunt=(typeof schoolHunt==='function'?schoolHunt:require('./hunters.js'))({
     route,path,dist,inside,clamp,overlap,hitsSolid,hit,canSee,blocked,doorPanels,drive,zone,lockers,lockerFront,

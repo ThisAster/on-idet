@@ -90,6 +90,12 @@ output{display:inline-block;min-width:50px;text-align:right;font-family:var(--mo
 #hud:has(:is(#inventory,#journal,#findWheel,#pin):not([hidden])) :is(#combatReadout,#hitMark,#battleFeed){visibility:hidden}
 #battleFeed,#hitMark{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
 #battleFeed{top:58%;color:#ffda87}
+#festival{position:absolute;top:3.7vh;left:50%;transform:translateX(-50%);text-align:center;max-width:39vw;color:#ffe0a2;background:#09101ccd;border:1px solid #eabb6344;padding:6px 12px;font-size:clamp(11px,1vw,15px)}
+#ghostKeys{position:absolute;bottom:5vh;right:3vw;padding:9px 16px;line-height:1.75;color:#b9e8ff;border-right:2px solid currentColor;white-space:pre;background:#050e18bf}
+#orangeSplash{position:absolute;inset:0;background:radial-gradient(ellipse at 34% 30%,#ee7419c9 0 7%,transparent 8%),radial-gradient(ellipse at 63% 56%,#ffb35a9c 0 4%,transparent 4.5%),radial-gradient(circle at 58% 64%,#ee871b9b 0 2%,transparent 2.3%);box-shadow:inset 0 0 15vmin #f86a0788}
+.prizes h3{margin:24px 0 8px;color:var(--gold)}
+.prizes b{color:#ffd994;font-weight:500}
+#hud:has(:is(#inventory,#journal,#findWheel,#pin):not([hidden])) :is(#ghostKeys,#festival){visibility:hidden}
 #hitMark{top:50%;transform:translate(-50%,-50%);font:32px/1 var(--mono);color:#ffc676}
 #hitMark span{position:absolute;left:130%;top:6px;font-size:14px}
 #bruise{position:absolute;inset:0;box-shadow:inset 0 0 12vmin 2vmin #f22819ac}
@@ -285,7 +291,8 @@ kbd{font:600 14px/1.5 var(--mono);color:var(--gold);border:1px solid #dcdac66b;p
 <div id="camView" hidden><div class="rec"></div></div>
 <div id="hud" hidden>
 <div id="battle" hidden>
-<div id="bruise" hidden></div>
+<div id="bruise" hidden></div><div id="orangeSplash" hidden></div>
+<div id="festival" hidden></div><div id="ghostKeys" hidden></div>
 <div id="combatReadout"><div id="weaponName"></div><span id="magazine"></span><span id="ammoStock"></span>
 <progress id="ammoBar" max="30" value="30"></progress><div id="gunAction"></div></div>
 <div id="battleFeed" hidden></div>

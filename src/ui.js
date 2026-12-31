@@ -181,8 +181,8 @@ function rulesForm(settings,canEdit=true){
     '<label class="formrow">Замки и болторез<input type="checkbox" id="locks"'+disabled+(settings.locks?' checked':'')+'></label>'+
     '<div class="chaosOption"><label class="formrow"><b>Новогоднее безумие</b>'+
     '<input type="checkbox" id="mayhem"'+disabled+(settings.mayhem?' checked':'')+'></label>'+
-    '<div class="foot">АК, 100 HP и огонь по своим. Монстры возрождаются.</div>'+
-    '<div class="foot loadout">ЛКМ · огонь　 R · перезарядка　 K · достать АК<br>E · взять патроны из зелёного ящика</div></div>';
+    '<div class="foot">100 HP, огонь по своим и охота за подарками. Равили возвращаются сильнее.</div>'+
+    '<div class="foot loadout">ЛКМ · огонь　 R · перезарядка　 K · оружие<br>E · подарки, оружие и патроны　 N · призрак после гибели</div></div>';
 }
 function setRules(){
   const update=changed=>{
@@ -321,7 +321,10 @@ function resultMarkup(){
     '<div class="row">Фотографии <span>'+g.photos.length+' из 7</span></div>'+
     '<div class="row">Спасено друзей <span>'+myself().saves+'</span></div>'+
     (g.mayhem?'<div class="row">Побеждено монстров <span>'+myself().frags+'</span></div>':'')+
-    habitSummary(g,myself());
+    (g.awards?.length?'<section class="prizes"><h3>Новогодние номинации</h3>'+g.awards.map(a=>{
+      const q=g.players.find(p=>p.id===a.id);
+      return '<div class="row"><b>'+safeText(a.name)+'</b><span>'+safeText(q?.name||'Игрок')+' · '+safeText(a.value)+'</span></div>';
+    }).join('')+'</section>':'')+habitSummary(g,myself());
 }
 function startPlaying(){
   clearTimeout(lockTimer);lockTimer=null;

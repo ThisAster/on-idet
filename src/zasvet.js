@@ -549,7 +549,7 @@ let lastZ=null,travel=0,vel=0,lastTime=-1;
 function update(g,viewer,dt,t){
   const z=g.zasvet;
   const live=z&&!z.respawnAt&&!g.end&&!g.intro;
-  const visible=point=>core.enemyVisible(g,camera.position,point,viewer?.hidden);
+  const visible=point=>(g.effect?.kind!=='storm'||dist(camera.position,point)<5.2)&&core.enemyVisible(g,camera.position,point,viewer?.hidden);
   rig.visible=shadow.visible=!!live&&dist(z,camera.position)<39&&visible(z);
   const d=live&&g.decoy;
   const rushing=live&&z.phase==='hold'&&g.elapsed-z.since<.34;
@@ -610,6 +610,12 @@ function update(g,viewer,dt,t){
   q.hold=hold?fade(0,.27,age):0;q.shield=z.phase==='flee'&&at-z.blindedAt<.5?1-fade(0,.42,age):0;
   q.walk=travel/.8175;q.stride=travel/1.41;q.up=k;
   q.running*=clamp(vel*.55,0,1)*(1-q.hold);
+  if(g.mayhem&&core.combat.dancing(g)){
+    const beat=7.85*(at-g.danceAt);
+    rig.position.y+=(1-k*2)*.24*Math.abs(sin(beat));
+    rig.rotation.z+=.37*sin(beat);
+    q.walk=beat;q.stride=beat;q.running=1;q.open=.65+.35*sin(beat);
+  }
   q.wall=z.hitAt>at-.4?sin((at-z.hitAt)*PI/.4):0;
   if(patrol)q.open=z.focus||0;
   const glitch=glitches?max(q.cut,q.spark,hold?.92:(patrol?.34:.83)*max(0,sin(t*6.4))**16):0;

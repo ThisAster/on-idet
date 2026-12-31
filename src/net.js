@@ -49,6 +49,8 @@ function updateJumps(net,g,now){
     const track=net.jumps?.get(p.id);
     if(track)p.jump=Math.max(0,core.jumpDuration-(now-track.start)*.001);
   }
+  if(g.mayhem)for(const p of g.players)if(p.riding!=null)
+    p.jump=g.players.find(q=>q.id===p.riding)?.jump||0;
 }
 // Render the remote camera between packets, keeping the actual player intact
 // for visibility, voice, interactions and the next delta. Never extrapolate.
@@ -116,11 +118,11 @@ function command(key){
       (network.jumps??=new Map()).set(p.id,{start:now,number:p.jumpNo+1,pending:inputNumber+1});
       p.jump=core.jumpDuration;p.lean=0;
     }
-    const aim=key==='fire'||key==='burst'?[yaw,pitch]:[];
+    const aim=key==='fire'||key==='burst'||key==='throw'?[yaw,pitch]:[];
     queue.push([++inputNumber,key,...aim]);
     if(key!=='burst')wakeRoom(network);
   }
-  else core.act(gameState,myself(),key,key==='fire'||key==='burst'?[yaw,pitch]:null);
+  else core.act(gameState,myself(),key,key==='fire'||key==='burst'||key==='throw'?[yaw,pitch]:null);
   if(key==='flash'&&myself().hidden<0)effect(950,140,.074,.25,null,0,'noise');
 }
 function predict(g,p,input,dt){

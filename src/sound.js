@@ -225,10 +225,20 @@ function playEventSound(e,me,g){
     effect(1216,750,.07,.111,at,delay+.04);
   };
   switch(e.type){
-    case 'shot':
+    case 'boo':noise(3200,132,.72,.52);effect(102,742,.5,.26,at,.08,'sawtooth');break;
+    case 'cracker':noise(8800,400,.35,.72);for(let i=0;i<5;i++)noise(11000,2350,.07,.29,.12+.07*i);break;
+    case 'splat':noise(1020,220,.19,.3);effect(306,63,.18,.27,at);break;
+    case 'transformPig':case 'ride':squeak(null,2);break;
+    case 'shot':{
+      const weapon=g.players.find(p=>p.id===e.id)?.weapon;
+      if(weapon==='orange'){noise(510,1130,.2,.17);break;}
+      if(weapon==='snow'){noise(530,2500,.43,.27);effect(1420,335,.31,.16,at);break;}
+      if(weapon==='rocket'){noise(470,2170,.52,.33);effect(224,43,.43,.4,at);break;}
+      if(weapon==='shotgun'){noise(1200,55,.52,.55);snap(.39);}
       noise(6200,310,.105,.35);effect(202,48,.144,.29,at);noise(970,190,.22,.11,.041);
       if(!at&&e.value)effect(1390,865,.055,.083,null,.042);
       break;
+    }
     case 'reload':case 'ammo':snap();snap(.2);break;
     case 'loaded':snap();effect(311,136,.096,.14,at);break;
     case 'dry':effect(831,251,.06,.12,at);break;
@@ -391,9 +401,27 @@ const thumps=[];
 const leakyTap={x:-16,z:-49.33};
 const footMarks=new Map();
 let nextPalm=0;
+let festivalRound=null,lastBell=-1,lastSqueak=-1;
 function mixAudio(game,me){
   if(!ctx)return;
   const time=game.elapsed;
+  if(!game.mayhem||festivalRound!==game.midnightAt||game.danceAt==null&&lastSqueak>=0){
+    if(game.danceAt==null)lastSqueak=-1;
+    if(game.midnightAt==null)lastBell=-1;
+    festivalRound=game.midnightAt;
+  }
+  if(game.mayhem&&game.danceAt!=null){
+    const i=Math.floor((time-game.danceAt)/.4);
+    if(i>lastSqueak&&i<17){squeak(null,i%3);lastSqueak=i;}
+  }
+  if(game.mayhem&&game.midnightAt!=null){
+    const i=Math.floor((time-game.midnightAt)/1.18);
+    if(i>lastBell&&i<12){
+      lastBell=i;
+      for(const hz of [214,435,579,962])effect(hz,hz*.995,1.76,.115);
+      effect(1060,85,.42,.18,null,.61,'noise');
+    }
+  }
   const z=game.zasvet;
   if(z&&!z.respawnAt&&time>nextPalm&&dist(camera.position,z)<23&&['patrol','chase','rise','ceiling','flee'].includes(z.phase)){
     const high=z.ceiling>.1;

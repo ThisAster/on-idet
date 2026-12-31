@@ -134,11 +134,13 @@ function buildBattle(){
     return {gun,flash:gun.children[third.gun.children.indexOf(third.flash)]};
   });
   const fired=new Map();
-  return {hand,model,held,props,crates,orb,blast,bloom,fired,feedUntil:0,hitUntil:0,hurtUntil:0};
+  const revel=buildRevel(props,hand,model,third.gun,orb);
+  return {hand,model,held,props,crates,orb,blast,bloom,fired,revel,feedUntil:0,hitUntil:0,hurtUntil:0};
 }
 
 function clearBattle(){
   if(!battle||!battle.props.visible)return;
+  battle.revel.reset();
   battle.hand.visible=battle.props.visible=false;
   for(const a of battle.held)a.gun.visible=false;
   keys.delete('MouseFire');
@@ -157,6 +159,10 @@ function battleEvent(g,e){
       b.fired.set(e.id,total);
       if(mine&&e.value){b.hitUntil=total+.16;hudText('hitDamage','−'+e.value);}
       break;
+    case 'midnight':showNotice('Полночь! Дед Мороз в школе. Выход открыт.',3.5);break;
+    case 'transformPig':showNotice(mine?'Ты превратился в свинку!':e.value+' теперь свинка. Подойди и нажми E, чтобы прокатиться.',3.1);break;
+    case 'ride':if(mine)feed(e.value+' запрыгнул сверху · L высадить');break;
+    case 'dance':feed(e.value+' устроил дискотеку');break;
     case 'hurt':if(mine)b.hurtUntil=total+.42;break;
     case 'wounded':{
       const victim=g.players.find(p=>p.id===e.id);
@@ -191,6 +197,11 @@ function drawBattle(g,viewer,t,active){
     model.clip.position.y=-.192*tilt**5;
     model.clip.rotation.x=.59*tilt;
     model.flash.visible=options.flicker&&kick>.54;
+    if(viewer.weapon!=='ak'){
+      const shape=b.revel.own[viewer.weapon];
+      if(shape&&model.flash.parent!==shape)shape.add(model.flash);
+      model.flash.visible=viewer.weapon!=='orange'&&options.flicker&&kick>.54;
+    }else if(model.flash.parent!==model.gun)model.gun.add(model.flash);
   }
   for(const a of held)a.gun.visible=false;
   for(const q of g.players){
@@ -198,7 +209,7 @@ function drawBattle(g,viewer,t,active){
     const {gun,flash}=held[q.color],actor=avatars[q.color];
     if(!actor.person.visible||dist(camera.position,q)>30||!core.enemyVisible(g,camera.position,q,viewer.hidden))continue;
     const angle=clamp(q.pitch,-.8,.72),lift=reload(q),kick=recent(q);
-    gun.visible=true;
+    gun.visible=q.weapon==='ak';
     gun.position.set(.079,.405+.24*Math.sin(angle),-.43+.075*kick);
     gun.rotation.set(.19+angle+kick*.05,.15,-lift*.8,'YXZ');
     flash.visible=options.flicker&&kick>.56;
@@ -210,22 +221,7 @@ function drawBattle(g,viewer,t,active){
     o.visible=ready<=g.elapsed&&dist(camera.position,a)<23;
     if(o.visible){o.position.set(a.x,core.groundY(a)+.002,a.z);o.rotation.y=site*.6;}
   });
-  const bomb=g.bombs[0];
-  orb.visible=false;
-  if(bomb){
-    const age=clamp(time+core.combat.fuse-bomb.until,0,core.combat.fuse);
-    const windup=clamp(age/.16,0,1),flight=clamp((age-.16)/.94,0,1);
-    const roll=clamp((age-1.10)/.67,0,1);
-    const progress=flight*.90+.10*roll*(2-roll);
-    const x=bomb.fromX+(bomb.x-bomb.fromX)*progress,z=bomb.fromZ+(bomb.z-bomb.fromZ)*progress;
-    const floor=core.groundY({x,z})+.169;
-    const from=bomb.y+.34*windup;
-    const arc=(bomb.y>2?.54:1.06)*4*flight*(1-flight);
-    const bounce=.38*Math.abs(Math.sin(2*PI*roll))*(1-roll);
-    orb.position.set(x,Math.max(floor,from+(core.groundY(bomb)+.169-from)*flight+arc)+bounce,z);
-    orb.visible=core.enemyVisible(g,camera.position,orb.position,viewer.hidden);
-    orb.rotation.set(5*flight+1.3*roll,flight*3,.48*Math.sin(age*10)*(1-roll)+.45*roll);
-  }
+  b.revel.draw(g,viewer,t,time);
   blast.visible=false;
   if(explosion){
     const k=(t-explosion.at)/.58;
@@ -236,7 +232,8 @@ function drawBattle(g,viewer,t,active){
       bloom.material.opacity=options.flicker?(1-k)**2:.18*(1-k);
     }
   }
-  setHidden($('battle'),!active);setHidden($('vitals'),!active);
+  setHidden($('battle'),!active);setHidden($('vitals'),!active||viewer.spirit);
+  setHidden($('combatReadout'),!!viewer.spirit);
   if(!active)return;
   setHidden($('battleFeed'),t>b.feedUntil);
   setHidden($('hitMark'),t>b.hitUntil);
@@ -246,10 +243,12 @@ function drawBattle(g,viewer,t,active){
   hudText('healthLabel','✚ '+viewer.health+' HP'+(viewer.safe>0?' · защита':''));
   meterValue('life',viewer.health);
   $('combatReadout').classList.toggle('empty',!viewer.ammo);
-  hudText('weaponName','АК  /  '+(viewer.gun?'АВТО':'УБРАН')+'  ·  МОНСТРЫ ×'+viewer.frags);
-  hudText('magazine',String(viewer.ammo).padStart(2,'0'));
+  const gun=core.combat.guns[viewer.weapon];
+  hudText('weaponName',gun.name.toUpperCase()+(viewer.gun?'':' · УБРАН')+'  /  МОНСТРЫ ×'+viewer.frags);
+  $('ammoBar').max=gun.mag;
+  hudText('magazine',viewer.infiniteUntil>time?'∞':String(viewer.ammo).padStart(2,'0'));
   hudText('ammoStock',' / '+viewer.spare);
   meterValue('ammoBar',viewer.ammo);
   hudText('gunAction',viewer.reloading?'Зарядка · '+Math.max(0,viewer.reloading-time).toFixed(1)+' с':
-    !viewer.gun?'K · Достать АК':!viewer.ammo?(viewer.spare?'R · Перезарядить':'E · Взять патроны'):'R · Зарядить  K · Убрать');
+    !viewer.gun?'K · Достать оружие':viewer.infiniteUntil>time?'ЛКМ · Огонь':!viewer.ammo?(viewer.spare?'R · Перезарядить':'E · Взять патроны'):'R · Зарядить  K · Убрать');
 }

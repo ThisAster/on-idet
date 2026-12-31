@@ -109,7 +109,7 @@ test('Ravil melee costs HP, bullets defeat him, then he returns away from player
   advance(copy,195);assert.equal(copy.enemies[0].state,'gone');
   advance(copy,6);
   const back=copy.enemies[0];assert.equal(copy.enemies.length,2);
-  assert.equal(back.health,150);assert(!back.respawnAt);assert(!core.overlap(back,.3));
+  assert.equal(back.health,175);assert(!back.respawnAt);assert(!core.overlap(back,.3));
   assert(core.dist(p,back)>12);assert.equal(back.state,'patrol');
 });
 

@@ -36,7 +36,7 @@ function encodeFrame(member,base,reply){
   const {players,enemies,events,...world}=game;
   // The result screen retains the final players even if the host leaves.
   // A membership change must refresh the visible roster and leadership.
-  const roster=players.map(p=>p.id).join(',')+'/'+reply.members.map(p=>p.id).join(',');
+  const roster=players.map(p=>p.id).join(',')+'/'+reply.members.map(p=>p.id).join(',')+'/'+enemies.length;
   const last=cached&&member.frame===base&&cached.round===reply.round&&cached.roster===roster?cached:null;
   const next={round:reply.round,roster,world:{},players:[],enemies:[],seq:game.seq};
   const fields=changed(world,last?.world,next.world);
@@ -152,11 +152,11 @@ function roomRequest(room,msg,now=Date.now()){
     // Keep decision state and other players' statistics out of full frames and deltas.
     delete game.hunt;
     if(game.results)game.results={[member.id]:game.results[member.id]};
-    game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt})=>
-      ({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt}));
+    game.enemies=game.enemies.map(({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt,rank,bonus,frozenUntil})=>
+      ({x,z,mode,smile,warning,inspect,quiet,target,state,seen,health,respawnAt,rank,bonus,frozenUntil}));
     if(game.zasvet){
-      const {x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt}=game.zasvet;
-      game.zasvet={x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt};
+      const {x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt,frozenUntil}=game.zasvet;
+      game.zasvet={x,z,yaw,phase,since,ceiling,target,hitDoor,hitAt,focus,landing,blindedAt,health,respawnAt,frozenUntil};
     }
   }
   const reply={code:room.code,members,game,settings:room.settings,version:room.version,round:room.round,

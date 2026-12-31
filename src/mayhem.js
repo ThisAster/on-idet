@@ -3,7 +3,7 @@
 function schoolMayhem(api){
   const {dist,blocked,panes,hit,canSee,eyes,eyeY,floorY,emit,attract,levels,
     handsFree,equip,pig,makeEnemy,route,overlap,inside,doorPanels,seats}=api;
-  const magazine=30,reserve=90,reloadTime=1.55,interval=.135,radius=4.5,fuse=2.5;
+  const magazine=30,reserve=90,reloadTime=1.55,fuse=2.5;
   // Floor sites are paired by area. They do not consume puzzle loot slots.
   const sites=[
     [-2,11],[3.6,13],[-5,8],[6,8],[-14,8],[-21,8],[16,8],[28,8],
@@ -15,6 +15,9 @@ function schoolMayhem(api){
   ].map(([x,z])=>({x,z}));
   const actors=g=>g.zasvet?[...g.enemies,g.zasvet]:g.enemies;
   const clear=(g,a,b)=>!blocked(a,b,g)&&!panes.some(o=>hit(a,b,o));
+  const fest=(typeof schoolFestival==='function'?schoolFestival:require('./festival.js'))(api,{
+    actors,clear,sites,frag,hurt,respawn,fuse,reserve
+  });
   function start(g,rng){
     g.mayhem=true;
     g.crates=[];
@@ -23,6 +26,7 @@ function schoolMayhem(api){
     g.hunt.nextBomb=4;
     for(const p of g.players)Object.assign(p,{health:100,gun:true,ammo:magazine,spare:15,frags:0});
     for(const m of actors(g))m.health=m===g.zasvet?200:150;
+    fest.init(g,rng);
   }
   function stow(p){
     p.gun=false;
@@ -38,12 +42,18 @@ function schoolMayhem(api){
     box.ready=g.elapsed+35;
     emit(g,'ammo',p,p.id,gain);
   }
-  function hurt(g,p,amount,source){
+  function hurt(g,p,amount,source,owner){
     if(p.hp!=='up'||p.safe>0||p.hidden>=0||p.captive)return false;
+    const s=fest.chart(g,p);
+    if(owner&&p!==owner)fest.chart(g,owner).ff+=Math.min(p.health,amount);
     p.health=Math.max(0,p.health-amount);
     p.healAt=g.elapsed+7;
     emit(g,'hurt',p,p.id,amount);
-    if(p.health)return false;
+    if(p.health){s.survived++;return false;}
+    if(owner&&p!==owner)s.attacker=owner.id;
+    if(source==='Граната')s.grenade++;
+    fest.detach(g,p);
+    delete p.pigForm;
     Object.assign(p,{hp:'down',bleed:levels[g.d].save,cam:-1,run:false,restore:0,jump:0,moving:0,lean:0});
     delete p.trigger;delete p.reloading;delete p.stunUntil;
     if(source!=='zasvet')emit(g,'wounded',p,p.id,source);
@@ -51,7 +61,8 @@ function schoolMayhem(api){
   }
   // Choose a clear, distant patrol point. Keep the same array index so
   // a death never changes the network delta mapping or cosmetic variant.
-  function respawn(g,m){
+  function respawn(g,m,first=false){
+    const rank=first?0:Math.min(4,(m.rank||0)+1),bonus=m.bonus;
     const z=m===g.zasvet;
     let spot=null,best=-Infinity;
     for(const [x,v] of route){
@@ -69,7 +80,9 @@ function schoolMayhem(api){
     for(const k of Object.keys(m))delete m[k];
     Object.assign(m,next);
     if(g.mayhem){
-      m.health=z?200:150;
+      if(bonus)m.bonus=bonus;
+      if(!z)m.rank=rank;
+      m.health=z?200:(bonus==='santa'?300:150)+rank*25;
       m.bombAt=g.elapsed+3;
       emit(g,'respawn',m,null,z?'Засвет':'Равиль');
     }
@@ -77,27 +90,27 @@ function schoolMayhem(api){
   }
   function frag(g,p,m){
     const z=m===g.zasvet;
-    p.frags++;
+    if(p)p.frags++;
     m.respawnAt=g.elapsed+(z?12:10);
     if(z){
       for(const q of g.players)if(q.captive==='hold'){
-        delete q.captive;q.safe=2;p.saves++;
-        emit(g,'help',q,p.id,q.name);
+        delete q.captive;q.safe=2;if(p)p.saves++;
+        emit(g,'help',q,p?.id,q.name);
       }
       g.shards=[];g.trail=[];delete g.decoy;
       m.phase='gone';m.ceiling=0;
     }
     Object.assign(m,{state:'gone',target:null,noise:null,inspect:null,seen:0,warning:0,dash:0,route:[]});
-    emit(g,'frag',m,p.id,z?'Засвет':'Равиль');
+    emit(g,'frag',m,p?.id,z?'Засвет':'Равиль');
   }
   function target(g,p){
     const from=eyes(g,p),y=eyeY(p)-.18*from.lean**2;
     const sx=-Math.sin(p.yaw),sz=-Math.cos(p.yaw);
-    let best=null,depth=38;
+    let best=null,depth=fest.guns[p.weapon].range;
     function test(q,point,r,low,high){
       const dx=point.x-from.x,dz=point.z-from.z;
       const along=dx*sx+dz*sz,cross=dx*sz-dz*sx;
-      if(along<=0||along>=depth||Math.abs(cross)>r)return;
+      if(along<=0||along>=depth||Math.abs(cross)>r+(p.weapon==='shotgun'?.092*along:0))return;
       const h=y+Math.tan(p.pitch)*along-floorY(q);
       if(h<low||h>high||!clear(g,from,point))return;
       // The staircases slope below the ground floor.
@@ -108,23 +121,25 @@ function schoolMayhem(api){
       best=q;depth=along;
     }
     for(const q of g.players){
-      if(q===p||q.hp!=='up'||q.hidden>=0||q.captive)continue;
+      if(q===p||p.riding===q.id||q.riding===p.id||q.hp!=='up'||q.hidden>=0||q.captive)continue;
       const h=eyeY(q)-floorY(q);
-      test(q,q,.32,h-(q.crouch?.99:1.55),h+.18);
+      if(q.pigForm)test(q,q,.56,0,1.28+api.eyeY(q)-floorY(q)-1.595);
+      else test(q,q,.32,h-(q.riding!=null?.84:q.crouch?.99:1.55),h+.18);
       if(q.lean)test(q,eyes(g,q),.23,h-.39,h+.18);
     }
     for(const [i,m] of g.enemies.entries()){
       if(m.respawnAt)continue;
       const raised=m.z< -38&&seats.some(o=>inside(m,o,.6));
-      const h=i===2?2.36:raised?2.13:1.48;
-      test(m,m,.72,h-.93,h+.8);
+      const h=i===2&&!m.bonus?2.36:raised?2.13:1.48;
+      if(m.bonus==='santa')test(m,m,1.14,.16,3.38);
+      else test(m,m,.72,h-.93,h+.8);
     }
     const z=g.zasvet;
     if(z&&!z.respawnAt)test(z,z,.77,z.ceiling>.5?1.55:.13,z.ceiling>.5?3.46:2.33);
     return best;
   }
   function reload(g,p){
-    if(p.reloading||p.ammo>=magazine)return;
+    if(p.reloading||p.ammo>=fest.guns[p.weapon].mag||p.infiniteUntil>g.elapsed)return;
     if(!p.spare){
       if(!(p.dryUntil>g.elapsed)){emit(g,'dry',p,p.id);p.dryUntil=g.elapsed+1.6;}
       return;
@@ -134,16 +149,12 @@ function schoolMayhem(api){
   }
   function fire(g,p){
     if(p.reloading||p.nextShot>g.elapsed)return;
-    if(!p.ammo){reload(g,p);return;}
-    p.ammo--;
-    p.nextShot=g.elapsed+interval;
-    const q=target(g,p);
-    const valid=q&&!(q.safe>0);
-    emit(g,'shot',p,p.id,valid?(q.hp?14:25):0);
-    attract(g,p,30);
-    if(!valid)return;
-    if(q.hp)hurt(g,q,14,p.name);
-    else if((q.health-=25)<=0)frag(g,p,q);
+    if(!(p.infiniteUntil>g.elapsed)){
+      if(!p.ammo){reload(g,p);return;}
+      p.ammo--;
+    }
+    p.nextShot=g.elapsed+fest.guns[p.weapon].delay;
+    fest.shoot(g,p,target(g,p));
   }
   function action(g,p,key,aim){
     if(key==='cease'){delete p.trigger;return;}
@@ -166,22 +177,11 @@ function schoolMayhem(api){
   }
   function grenades(g){
     const t=g.elapsed;
-    for(const b of g.bombs){
-      if(t>=b.until){
-        emit(g,'boom',b);
-        attract(g,b,36);
-        for(const p of g.players){
-          const d=dist(b,p);
-          if(d>=radius||!clear(g,b,p))continue;
-          hurt(g,p,Math.ceil(65-50*d/radius),'Граната');
-        }
-      }
-    }
-    if(g.bombs.length&&g.bombs[0].until<=t)g.bombs=g.bombs.filter(b=>b.until>t);
-    if(t<g.hunt.nextBomb)return;
+    fest.bombs(g);
+    if(t<g.hunt.nextBomb||fest.dancing(g))return;
     for(const m of actors(g)){
       const z=m===g.zasvet;
-      if(m.respawnAt||m.bombAt>t||m.rest>0||m.retreatUntil>t||m.target==null||
+      if(m.respawnAt||fest.paused(g,m)||m.bombAt>t||m.rest>0||m.retreatUntil>t||m.target==null||
         (z?!['ceiling','chase'].includes(m.phase):m.state!=='chase'))continue;
       const p=g.players.find(q=>q.id===m.target);
       if(!p||!canSee(g,m,p)||!clear(g,m,p)||dist(m,p)<3.1||dist(m,p)>14)continue;
@@ -189,7 +189,7 @@ function schoolMayhem(api){
       // the free side at a corner. No UI, audio or pre-impact events.
       const length=dist(m,p),dx=(p.x-m.x)/length,dz=(p.z-m.z)/length;
       const high=z&&m.ceiling>.5;
-      const height=z?(high?2.48:1.13):g.enemies.indexOf(m)===2?2.32:1.46;
+      const height=z?(high?2.48:1.13):m.bonus==='santa'?1.72:g.enemies.indexOf(m)===2&&!m.bonus?2.32:1.46;
       let from=m;
       for(const side of [.84,-.84,0]){
         const q={x:m.x+.42*dx-dz*side,z:m.z+.42*dz+dx*side};
@@ -202,7 +202,8 @@ function schoolMayhem(api){
       break;
     }
   }
-  function step(g){
+  function step(g,dt=0){
+    fest.update(g,dt);
     const t=g.elapsed;
     for(const p of g.players){
       if(!handsFree(p)||!p.gun){delete p.trigger;delete p.reloading;}
@@ -212,7 +213,7 @@ function schoolMayhem(api){
         p.healAt=t+.19;
       }
       if(p.reloading<=t){
-        const n=Math.min(magazine-p.ammo,p.spare);
+        const n=Math.min(fest.guns[p.weapon].mag-p.ammo,p.spare);
         p.ammo+=n;p.spare-=n;delete p.reloading;
         emit(g,'loaded',p,p.id);
       }
@@ -224,6 +225,7 @@ function schoolMayhem(api){
   }
   function end(g){
     if(!g?.mayhem)return;
+    fest.end(g);
     delete g.mayhem;delete g.crates;delete g.bombs;
     if(g.hunt)delete g.hunt.nextBomb;
     for(const p of g.players){
@@ -235,6 +237,6 @@ function schoolMayhem(api){
       delete m.health;delete m.bombAt;
     }
   }
-  return {start,step,action,stow,hurt,sites,pickup,end,fuse,reloadTime,reserve};
+  return {...fest,start,step,action,stow,hurt,sites,pickup,end,fuse,reloadTime,reserve};
 }
 if(typeof module!=='undefined')module.exports=schoolMayhem;

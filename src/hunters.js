@@ -264,6 +264,7 @@ function schoolHunt(api){
     }
   }
   function walkZ(g,z,goal,dt,speed){
+    if(g.mayhem&&g.power)speed*=1.1;
     const was=point(z);
     if(z.rest>0)return;
     if(dist(z,goal)<.05)return;
@@ -587,7 +588,7 @@ function schoolHunt(api){
     if(g.d)review(g);
     if(!g.zasvet)return;
     victims(g);
-    if(!g.zasvet.respawnAt)stepZ(g,g.zasvet,dt);
+    if(!g.zasvet.respawnAt&&(!g.mayhem||!api.combat.paused(g,g.zasvet)))stepZ(g,g.zasvet,dt);
   }
   return {init,panel,patrol,step,hide,locker,closeDoor,thrown,doubt,think,ignore,door,running,finish};
 }

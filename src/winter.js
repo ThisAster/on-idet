@@ -430,11 +430,17 @@ function buildWinter(){
       movieSnow.position.set(camera.position.x+Math.sin(t*.6),-((t*1.41)%12),camera.position.z);
     }
   }
-  function animate(t,flicker){
+  function animate(t,flicker,g){
     const cam=camera.position;
     for(const o of nearby)o.visible=dist(o.position,cam)<(gl?29:18);
     for(const {o,m,phase} of lamps){
-      if(o.visible)m.opacity=(1-outage.value)*(.61+(flicker?.136*Math.sin(2.4*t+phase):0));
+      if(o.visible){
+        const disco=g?.effect?.kind==='disco',party=disco||g?.midnightAt!=null;
+        const strength=g?.effect?.kind==='blackout'?0:party?1:1-outage.value;
+        m.opacity=strength*((party?.86:.61)+(flicker?.122*Math.sin((party?4:2.4)*t+phase):0));
+        if(disco)m.color.setHSL((phase+(flicker?t*.24:0))%1,.86,.67);
+        else m.color.setHex(0xffffff);
+      }
     }
     if(snow)snow.position.set(.56*Math.sin(.63*t),-((t*1.32)%12),0);
   }
