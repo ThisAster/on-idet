@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const core=require('../src/core.js')();
 const {createRoom,roomRequest}=require('../src/rooms.cjs');
 const team=Array.from({length:5},(_,i)=>({id:i+1,name:'P'+(i+1),color:i}));
-const winter=Date.UTC(2026,11,31,16),cutoff=Date.UTC(2027,0,1,21);
+const winter=Date.UTC(2026,11,31,16),cutoff=Date.UTC(2027,0,10,21);
 function game(n=2,d=1){
   const g=core.start(team.slice(0,n),()=>.36,{mayhem:true,d},winter);
   for(const m of g.enemies)Object.assign(m,{x:30,z:8,rest:500});
@@ -31,7 +31,7 @@ test('combat is opt-in and one-off, no legacy state or inputs before, outside or
     Object.assign(g.enemies[0],{x:g.players[0].x,z:g.players[0].z});
     advance(g,1);assert.equal(g.players[0].hp,'down');
   }
-  for(const now of [core.winterStart,cutoff-1])
+  for(const now of [core.winterStart,Date.UTC(2027,0,1,21),cutoff-1])
     assert(core.start(team,()=>.36,{mayhem:true},now).mayhem);
 });
 

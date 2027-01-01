@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const core=require('../src/core.js')();
 const source=fs.readFileSync(require.resolve('../src/winter.js'),'utf8');
-const first=Date.UTC(2026,11,30,21),end=Date.UTC(2027,0,1,21);
+const first=Date.UTC(2026,11,30,21),end=Date.UTC(2027,0,10,21);
 
 function fixture(initial){
   let time=initial;
@@ -24,6 +24,7 @@ test('one-off event uses the Moscow cutoff, including a tab left open over midni
   at(first-1);assert.equal(event.art,null);
   at(first);assert(event.art);
   const original=event.art;
+  at(Date.UTC(2027,0,1,21));assert.equal(event.art,original);
   at(end-1);assert.equal(event.art,original);
   at(end);assert.equal(event.art,null);
   at(end+1);at(Date.UTC(2027,11,31,16));

@@ -1,7 +1,7 @@
 // The same rules run locally, on the room server and in the hosted worker.
 function schoolCore() {
   const winterStart=Date.parse('2026-12-31T00:00:00+03:00');
-  const winterEnd=Date.parse('2027-01-02T00:00:00+03:00');
+  const winterEnd=Date.parse('2027-01-11T00:00:00+03:00');
   const holiday=now=>now>=winterStart&&now<winterEnd;
   const rooms = [
     ['Кабинет 101',-28,-14,-15,-5], ['Кабинет 102',-15,-14,-2,-5],
